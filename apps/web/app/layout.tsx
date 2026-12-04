@@ -1,0 +1,68 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ClerkProvider, UserButton } from "@clerk/nextjs";
+import { clerkConfigured } from "@/lib/auth";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  metadataBase: new URL(process.env.GOTMAR_PUBLIC_URL ?? "https://gotmar.ai"),
+  title: { default: "Gotmar: go-to-market for vibe-coded apps", template: "%s | Gotmar" },
+  description:
+    "One command sets up indexing, analytics, SEO and AI-search for your app. Your coding agent does the work; Gotmar tells you who's finding you.",
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    siteName: "Gotmar",
+    title: "Gotmar: go-to-market for vibe-coded apps",
+    description: "You shipped it. Now get it found. Indexing, analytics, SEO and AI search in one command.",
+  },
+  twitter: { card: "summary_large_image" },
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const clerk = clerkConfigured();
+  const page = (
+    <html lang="en">
+      <body>
+        <div className="wrap">
+          <nav className="nav">
+            <Link href="/" className="logo">
+              <span className="logo-mark" aria-hidden>
+                g
+              </span>
+              gotmar
+            </Link>
+            <div className="nav-links">
+              <Link href="/audit">Free audit</Link>
+              <Link href="/#how">How it works</Link>
+              <Link href="/#pricing">Pricing</Link>
+              <Link href="/docs">Docs</Link>
+              <Link href="/sites">Your sites</Link>
+              {clerk ? <UserButton /> : null}
+            </div>
+          </nav>
+        </div>
+        {children}
+        <footer className="wrap footer">
+          <div className="spread">
+            <span>© {new Date().getFullYear()} Gotmar</span>
+            <nav className="footer-links" aria-label="Footer">
+              <Link href="/docs">Docs</Link>
+              <Link href="/privacy">Privacy</Link>
+              <Link href="/terms">Terms</Link>
+            </nav>
+            <span>Your visitors get no cookie and no ID from Gotmar. No IP addresses stored.</span>
+          </div>
+        </footer>
+      </body>
+    </html>
+  );
+  // Only with keys: without them Clerk would create a temporary "keyless" app on its servers.
+  return clerk ? (
+    <ClerkProvider signInUrl="/sign-in" signUpUrl="/sign-up">
+      {page}
+    </ClerkProvider>
+  ) : (
+    page
+  );
+}

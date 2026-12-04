@@ -1,0 +1,251 @@
+import Link from "next/link";
+import { PageHead } from "@/components/dash-bits";
+import { StatCards } from "@/components/stat-cards";
+import { StatusStrip } from "@/components/status-strip";
+import { authMode, signInPath } from "@/lib/auth";
+import { isoWeek, loadDashboard, plural, profileGaps, viewsUnder } from "@/lib/dashboard";
+import { aiPrompts, communityTerms, listings, pageIdeas } from "@/lib/grow";
+import { computeStats, formatRevenue } from "@/lib/stats";
+import { computeMilestones, launchVisits } from "@/lib/status";
+
+export const dynamic = "force-dynamic";
+
+function AccountBanner({
+  dashKey,
+  via,
+  ownerId,
+  siteKey,
+  viewerId,
+  added,
+  claim,
+}: {
+  dashKey: string;
+  via: "link" | "account";
+  ownerId?: string;
+  siteKey: string;
+  viewerId: string | null;
+  added: boolean;
+  claim?: string;
+}) {
+  const box = { marginBottom: 20 };
+  if (added) {
+    return (
+      <div className="notice-ok" role="status" style={box}>
+        <strong>Added to your account.</strong>
+        <p>
+          It&rsquo;s listed under <Link href="/sites">Your sites</Link>. The private link keeps working too.
+        </p>
+      </div>
+    );
+  }
+  if (via !== "link") return null;
+  if (claim === "owned-by-other") {
+    return (
+      <div className="callout" style={box}>
+        This site is already in another Gotmar account, so it can&rsquo;t be added to yours.
+      </div>
+    );
+  }
+  if (!viewerId) {
+    if (authMode() === "off") return null;
+    return (
+      <div className="callout" style={box}>
+        You&rsquo;re viewing this with its private link. <Link href={signInPath(`/d/${dashKey}`)}>Sign in</Link> to keep it
+        in your account with your other sites.
+      </div>
+    );
+  }
+  if (ownerId === viewerId) {
+    return (
+      <div className="callout" style={box}>
+        This site is in your account. <Link href={`/d/${siteKey}`}>Open it from Your sites</Link> instead of the private link.
+      </div>
+    );
+  }
+  if (ownerId) return null;
+  return (
+    <div className="callout spread" style={box}>
+      <span>This site isn&rsquo;t in your account yet.</span>
+      <form action="/api/sites/claim" method="post">
+        <input type="hidden" name="key" value={dashKey} />
+        <button className="btn btn-primary btn-small" type="submit">
+          Add to my account
+        </button>
+      </form>
+    </div>
+  );
+}
+
+export default async function Overview({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ key: string }>;
+  searchParams: Promise<{ added?: string; claim?: string }>;
+}) {
+  const { key } = await params;
+  const { added, claim } = await searchParams;
+  const { site, via, viewer, hits } = await loadDashboard(key);
+  const base = `/d/${key}`;
+
+  const stats = computeStats(hits);
+  const maxDay = Math.max(1, ...stats.daily.map((d) => d.views));
+  const revenue7 = formatRevenue(stats.revenue7);
+  const revenue28 = formatRevenue(stats.revenue28);
+
+  // "Grow" summary: one line per free growth page, so they're discoverable from here.
+  const launched = launchVisits(hits).filter((r) => r.visits > 0).length;
+  const listingCount = listings(site).length;
+  const listed = (site.listingsDone ?? []).length;
+  const ideas = pageIdeas(site);
+  const ideasLive = ideas.filter((i) => viewsUnder(hits, i.path) > 0).length;
+  const prompts = aiPrompts(site);
+  const week = site.aiChecks?.[isoWeek()] ?? {};
+  const checked = prompts.filter((p) => week[p.id]).length;
+  const mentioned = prompts.filter((p) => week[p.id] === "yes").length;
+  const terms = communityTerms(site);
+  const gaps = profileGaps(site.profile);
+
+  const grow = [
+    {
+      href: `${base}/launch`,
+      title: "Launch",
+      done: launched > 0,
+      line: launched ? `Launched on ${launched} of 13 channels · ${listed} of ${listingCount} listings` : "13 launch channels and more free listings, each with a tracked link.",
+    },
+    {
+      href: `${base}/community`,
+      title: "Community",
+      done: false,
+      line: terms.some((t) => t.why !== "name")
+        ? `Find people talking about ${terms
+            .filter((t) => t.why !== "name")
+            .slice(0, 2)
+            .map((t) => `“${t.term}”`)
+            .join(" or ")} this week.`
+        : "Find threads where people need what you built.",
+    },
+    {
+      href: `${base}/content`,
+      title: "Content",
+      done: ideasLive > 0,
+      line: `${ideasLive} of ${ideas.length} page ideas live · prompts ready for your agent.`,
+    },
+    {
+      href: `${base}/ai`,
+      title: "AI visibility",
+      done: mentioned > 0,
+      line: prompts.length ? `${checked ? `Mentioned in ${mentioned} of ${checked} answers checked` : "Not checked"} this week · ${plural(prompts.length, "question")}.` : "See whether ChatGPT, Perplexity and Claude recommend you.",
+    },
+  ];
+
+  return (
+    <main>
+      <PageHead
+        title="Overview"
+        aside={
+          <Link className="btn" href={`${base}/note`}>
+            Preview Monday note
+          </Link>
+        }
+      >
+        Last 28 days. Visits are page loads by people; crawlers are counted separately.
+      </PageHead>
+
+      <AccountBanner dashKey={key} via={via} ownerId={site.ownerId} siteKey={site.siteKey} viewerId={viewer?.id ?? null} added={!!added} claim={claim} />
+
+      <StatusStrip milestones={computeMilestones(hits, site.lastAudit, base)} />
+
+      <StatCards stats={stats} />
+
+      {revenue7 || revenue28 ? (
+        <div className="card" style={{ marginTop: 16 }}>
+          <div className="spread">
+            <div>
+              <div className="stat-label">Revenue, last 7 days</div>
+              <div className="stat">{revenue7 ?? "None"}</div>
+              <div className="stat-sub">
+                {plural(stats.purchases7, "new purchase")} · {revenue28 ?? "none"} in 28 days, including renewals
+              </div>
+            </div>
+            <p className="muted" style={{ fontSize: "0.85rem", maxWidth: 360, margin: 0 }}>
+              From your Stripe webhook. Shown next to traffic, not credited to a source: Gotmar stores no visitor ID, so it can&apos;t know which visit paid.
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="card" style={{ marginTop: 16 }}>
+        <div className="spread">
+          <h3 style={{ margin: 0 }}>Visits per day</h3>
+          <span className="muted" style={{ fontSize: "0.85rem" }}>
+            Last 28 days · {stats.views28} visits ·{" "}
+            <Link href={`${base}/traffic`} className="status-action">
+              Where they came from →
+            </Link>
+          </span>
+        </div>
+        <div className="bars" aria-label="Visits per day">
+          {stats.daily.map((d) => (
+            <div
+              key={d.day}
+              className={`bar ${d.views === 0 ? "zero" : ""}`}
+              style={{ height: `${(d.views / maxDay) * 100}%` }}
+              title={`${d.day}: ${d.views} visits, ${d.bots} crawler requests`}
+            />
+          ))}
+        </div>
+      </div>
+
+      <div className="section-head" style={{ marginTop: 36, marginBottom: 14 }}>
+        <h2 style={{ fontSize: "1.35rem" }}>Grow this week</h2>
+        <p style={{ margin: 0 }}>
+          Free, and the posting stays yours: we find the places, write the prompts for your agent, and turn things green when visits
+          arrive.
+        </p>
+      </div>
+      {gaps.length > 2 ? (
+        <div className="callout spread" style={{ marginBottom: 12 }}>
+          <span>Tell Gotmar what you sell and who it&rsquo;s for, and these pages fill in with your keywords, competitors and questions.</span>
+          <Link className="btn btn-small btn-primary" href={`${base}/settings`}>
+            Add your product profile
+          </Link>
+        </div>
+      ) : null}
+      <div className="grid grid-2 grow-grid">
+        {grow.map((g) => (
+          <Link key={g.href} href={g.href} className={`card grow-card ${g.done ? "done" : ""}`}>
+            <h3>
+              {g.title} <span aria-hidden="true">→</span>
+            </h3>
+            <p>{g.line}</p>
+          </Link>
+        ))}
+      </div>
+
+      <div className="section-head" style={{ marginTop: 40 }}>
+        <h2 style={{ fontSize: "1.35rem" }}>Coming with Pro</h2>
+        <p>Research and writing cost us per use, so they&rsquo;ll be on Pro. Everything in the sidebar stays free.</p>
+      </div>
+      <div className="grid grid-3">
+        <div className="card locked">
+          <h3>Keyword research</h3>
+          <p>Search volumes, difficulty and the questions your buyers ask, for your niche and your competitors.</p>
+        </div>
+        <div className="card locked">
+          <h3>Blog briefs and drafts</h3>
+          <p>One brief a week that your agent turns into a post you approve. Runs via <code>npx gotmar research</code>.</p>
+        </div>
+        <div className="card locked">
+          <h3>Automatic AI answer tracking</h3>
+          <p>We ask ChatGPT, Perplexity, Claude and Gemini your buyers&rsquo; questions every week and chart how often you&rsquo;re named.</p>
+        </div>
+      </div>
+      <div style={{ marginTop: 16 }}>
+        <Link className="btn btn-primary" href="/pro?from=dashboard">
+          Join the Pro waitlist
+        </Link>
+      </div>
+    </main>
+  );
+}

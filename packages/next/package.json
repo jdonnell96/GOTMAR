@@ -1,0 +1,60 @@
+{
+  "name": "@gotmar/next",
+  "version": "0.0.1",
+  "description": "Gotmar for Next.js: server-side visitor + AI-crawler tracking in one line, aggregate click maps with no cookies, plus sitemap, robots, llms.txt and IndexNow helpers.",
+  "keywords": [
+    "gotmar",
+    "nextjs",
+    "analytics",
+    "privacy",
+    "seo",
+    "sitemap",
+    "robots",
+    "llms-txt",
+    "indexnow",
+    "ai-crawlers"
+  ],
+  "homepage": "https://gotmar.ai/docs",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./script": {
+      "types": "./dist/script.d.ts",
+      "default": "./dist/script.js"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "script": [
+        "./dist/script.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepublishOnly": "npm run build"
+  },
+  "peerDependencies": {
+    "next": ">=14.0.0",
+    "react": ">=18.0.0"
+  },
+  "devDependencies": {
+    "next": "^16.0.0"
+  },
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=18.17"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "gotmar-web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "-w", "@gotmar/web"],
+      "port": 3000
+    },
+    {
+      "name": "gotmar-demo",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "-w", "gotmar-demo"],
+      "port": 3001
+    }
+  ]
+}

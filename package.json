@@ -1,0 +1,26 @@
+{
+  "name": "gotmar-monorepo",
+  "private": true,
+  "version": "0.0.1",
+  "description": "Gotmar.ai: go-to-market on autopilot for vibe-coded apps. One line of code plus agent instructions.",
+  "workspaces": [
+    "packages/audit",
+    "packages/next",
+    "packages/cli",
+    "apps/web",
+    "examples/demo"
+  ],
+  "scripts": {
+    "build:packages": "npm run build -w @gotmar/audit && npm run build -w @gotmar/next && npm run build -w gotmar",
+    "dev:web": "npm run dev -w @gotmar/web",
+    "dev:demo": "npm run dev -w gotmar-demo",
+    "test": "node scripts/server-test.mjs && node scripts/smoke-test.mjs",
+    "test:server": "node scripts/server-test.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@electric-sql/pglite-socket": "^0.3.1",
+    "@types/node": "^20.17.0",
+    "typescript": "^5.9.0"
+  }
+}

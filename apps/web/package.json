@@ -1,0 +1,25 @@
+{
+  "name": "@gotmar/web",
+  "version": "0.0.1",
+  "private": true,
+  "description": "gotmar.ai: landing page, free audit, dashboard and collector API.",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000"
+  },
+  "dependencies": {
+    "@clerk/nextjs": "^7.11.0",
+    "@gotmar/audit": "0.0.1",
+    "@gotmar/next": "0.0.1",
+    "next": "^16.5.0",
+    "postgres": "^3.4.10",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "undici": "^6.29.2"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0"
+  }
+}

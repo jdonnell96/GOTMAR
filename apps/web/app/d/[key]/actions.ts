@@ -1,0 +1,102 @@
+"use server";
+
+import { runAudit } from "@gotmar/audit";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { guardedFetch } from "@/lib/guard";
+import { siteForKey } from "@/lib/access";
+import { isoWeek } from "@/lib/dashboard";
+import { aiPrompts, listings } from "@/lib/grow";
+import { cleanProfile, saveLastAudit, updateSite } from "@/lib/store";
+
+const refresh = (key: string) => revalidatePath(`/d/${key}`, "layout");
+
+export async function runSiteAudit(formData: FormData): Promise<void> {
+  const key = String(formData.get("key") ?? "");
+  const url = String(formData.get("url") ?? "").trim();
+  const access = await siteForKey(key);
+  if (!access || !url) return;
+  const { site } = access;
+  // maxPages: also crawl up to 25 sitemap pages, so the note can say "a page broke this week".
+  const report = await runAudit(url, { fetch: guardedFetch, maxPages: 25 });
+  await saveLastAudit(site.siteKey, report);
+  refresh(key);
+}
+
+const lines = (v: FormDataEntryValue | null) =>
+  String(v ?? "")
+    .split(/\r?\n|,/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+/** Settings: product name and profile. Dashboard edits win over gotmar.config.json. */
+export async function saveProfile(formData: FormData): Promise<void> {
+  const key = String(formData.get("key") ?? "");
+  const access = await siteForKey(key);
+  if (!access) return;
+  const name = String(formData.get("name") ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+  const profile = cleanProfile({
+    oneLiner: formData.get("oneLiner"),
+    category: formData.get("category"),
+    audience: formData.get("audience"),
+    keywords: lines(formData.get("keywords")),
+    competitors: lines(formData.get("competitors")),
+    // Questions can contain commas, so one per line only.
+    questions: String(formData.get("questions") ?? "").split(/\r?\n/),
+  });
+  await updateSite(access.site.siteKey, (site) => {
+    if (name) site.name = name;
+    site.profile = profile;
+  });
+  refresh(key);
+  redirect(`/d/${key}/settings?saved=1`);
+}
+
+/** Launch page: the owner marks a listing as submitted (or un-marks it). */
+export async function toggleListing(formData: FormData): Promise<void> {
+  const key = String(formData.get("key") ?? "");
+  const id = String(formData.get("id") ?? "");
+  const access = await siteForKey(key);
+  if (!access || !listings(access.site).some((l) => l.id === id)) return;
+  await updateSite(access.site.siteKey, (site) => {
+    const done = new Set(site.listingsDone ?? []);
+    if (done.has(id)) done.delete(id);
+    else done.add(id);
+    site.listingsDone = [...done];
+  });
+  refresh(key);
+}
+
+/** AI visibility: log whether this week's answer mentioned the product. */
+export async function logAiCheck(formData: FormData): Promise<void> {
+  const key = String(formData.get("key") ?? "");
+  const id = String(formData.get("id") ?? "");
+  const answer = String(formData.get("answer") ?? "");
+  const access = await siteForKey(key);
+  if (!access || !aiPrompts(access.site).some((p) => p.id === id)) return;
+  if (answer !== "yes" && answer !== "no" && answer !== "clear") return;
+  const week = isoWeek();
+  await updateSite(access.site.siteKey, (site) => {
+    const checks = { ...(site.aiChecks ?? {}) };
+    const thisWeek = { ...(checks[week] ?? {}) };
+    if (answer === "clear") delete thisWeek[id];
+    else thisWeek[id] = answer;
+    checks[week] = thisWeek;
+    // Keep 12 weeks.
+    for (const w of Object.keys(checks).sort().slice(0, -12)) delete checks[w];
+    site.aiChecks = checks;
+  });
+  refresh(key);
+}
+
+/** Settings: turn the Monday note email on or off. */
+export async function setNoteEmail(formData: FormData): Promise<void> {
+  const key = String(formData.get("key") ?? "");
+  const on = formData.get("on") === "1";
+  const access = await siteForKey(key);
+  if (!access) return;
+  await updateSite(access.site.siteKey, (site) => {
+    site.emailOff = !on;
+  });
+  refresh(key);
+}

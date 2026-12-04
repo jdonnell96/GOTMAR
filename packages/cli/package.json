@@ -1,0 +1,38 @@
+{
+  "name": "gotmar",
+  "version": "0.0.1",
+  "description": "Gotmar CLI: set up go-to-market for your app with one command and your coding agent.",
+  "keywords": [
+    "gotmar",
+    "seo",
+    "aeo",
+    "go-to-market",
+    "nextjs",
+    "analytics",
+    "cli",
+    "ai-agents"
+  ],
+  "homepage": "https://gotmar.ai/docs",
+  "type": "module",
+  "bin": {
+    "gotmar": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "templates"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "@gotmar/audit": "0.0.1"
+  },
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=18.17"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -1,0 +1,266 @@
+/**
+ * Sites, hits and small documents. Postgres in production (DATABASE_URL), JSON files in development:
+ * see lib/db.ts. Hits are aggregate events with no visitor identifier; they're kept for 90 days.
+ */
+import { createHash } from "node:crypto";
+import type { AuditReport } from "@gotmar/audit";
+import { backend } from "./db";
+
+export const SITE_KEY_RE = /^gm_[a-f0-9]{30}$/;
+export const DASHBOARD_KEY_RE = /^gmd_[a-f0-9]{48}$/;
+export const HIT_RETENTION_DAYS = 90;
+
+export interface Site {
+  siteKey: string;
+  dashboardKeyHash: string;
+  name: string;
+  createdAt: string;
+  plan: "free" | "pro";
+  /** Account that owns the site (Clerk user id, or a dev_ id locally). Unset: private link only. */
+  ownerId?: string;
+  /** Where the Monday note goes. Set when the owner adds the site to their account. */
+  ownerEmail?: string;
+  /** The owner unsubscribed from the Monday note. */
+  emailOff?: boolean;
+  /** Weekly job bookkeeping (ISO timestamps). */
+  lastWeeklyAt?: string;
+  lastNoteSentAt?: string;
+  lastAudit?: AuditReport;
+  /** The audit before lastAudit, so the note can say what changed. */
+  prevAudit?: AuditReport;
+  /** What the product is and who it's for: drives Community, AI visibility and Content. */
+  profile?: SiteProfile;
+  /** Manual AI-answer log: ISO week ("2026-W49") -> prompt id -> was the product mentioned. */
+  aiChecks?: Record<string, Record<string, "yes" | "no">>;
+  /** Listings the owner marked as submitted (ids from lib/grow.ts). */
+  listingsDone?: string[];
+}
+
+export interface SiteProfile {
+  /** "Invoices for freelancers that chase late payers for you." */
+  oneLiner?: string;
+  /** "invoicing app" */
+  category?: string;
+  /** "freelancers" */
+  audience?: string;
+  /** Words people use when they need it: "chase invoices", "late payment reminder". */
+  keywords?: string[];
+  competitors?: string[];
+  /** Questions buyers ask before choosing a product like this. */
+  questions?: string[];
+}
+
+export type StoredHit =
+  | {
+      kind: "view";
+      ts: number;
+      host: string;
+      path: string;
+      ref?: string;
+      src?: { type: string; name: string };
+      utm?: { source?: string; medium?: string; campaign?: string };
+      country?: string;
+      device?: string;
+      /** Previous page on the same site, for page-to-page flow. */
+      from?: string;
+    }
+  /** Aggregate interaction counts from <GotmarScript />. No visitor or session id. */
+  | { kind: "click"; ts: number; path: string; tag: string; label: string; dest?: string; out?: boolean; device?: string }
+  | { kind: "nav"; ts: number; from: string; to: string }
+  | { kind: "scroll"; ts: number; path: string; depth: 0 | 25 | 50 | 75 | 100 }
+  | { kind: "bot"; ts: number; host: string; path: string; bot: { name: string; type: string } }
+  | { kind: "event"; ts: number; name: string; props?: Record<string, string | number | boolean> };
+
+export function hashKey(key: string): string {
+  return createHash("sha256").update(key).digest("hex");
+}
+
+// ---------------------------------------------------------------- Profile
+
+const LIST_MAX = 10;
+const cleanText = (v: unknown, max = 160) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+const cleanList = (v: unknown, max = 120) =>
+  [...new Set((Array.isArray(v) ? v : []).map((x) => cleanText(x, max)).filter(Boolean))].slice(0, LIST_MAX);
+
+/** Accepts anything (form, JSON body) and keeps only well-formed profile fields. */
+export function cleanProfile(input: unknown): SiteProfile {
+  const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const profile: SiteProfile = {
+    oneLiner: cleanText(o.oneLiner, 200),
+    category: cleanText(o.category, 60),
+    audience: cleanText(o.audience, 80),
+    keywords: cleanList(o.keywords, 60),
+    competitors: cleanList(o.competitors, 60),
+    questions: cleanList(o.questions, 200),
+  };
+  for (const [k, v] of Object.entries(profile)) if (!v || (Array.isArray(v) && !v.length)) delete profile[k as keyof SiteProfile];
+  return profile;
+}
+
+/** Read-modify-write one site. Returns false when the site is gone. */
+export async function updateSite(siteKey: string, change: (site: Site) => void): Promise<boolean> {
+  return !!(await backend().updateSite<Site, void>(siteKey, change));
+}
+
+/** From `gotmar init`: fills profile fields the owner hasn't set; dashboard edits always win. */
+export async function mergeProfile(siteKey: string, incoming: SiteProfile): Promise<void> {
+  if (!Object.keys(incoming).length) return;
+  await updateSite(siteKey, (site) => {
+    const current = site.profile ?? {};
+    const merged: SiteProfile = { ...current };
+    for (const [k, v] of Object.entries(incoming) as Array<[keyof SiteProfile, never]>) {
+      const have = current[k];
+      if (have === undefined || (Array.isArray(have) && !have.length)) merged[k] = v;
+    }
+    site.profile = merged;
+  });
+}
+
+// ---------------------------------------------------------------- Sites
+
+const cleanEmail = (email: string | null | undefined) => (email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email.slice(0, 254) : undefined);
+
+/**
+ * Called by `gotmar init`. The dashboard key proves the caller made the site; ownerId comes from a
+ * signed-in CLI. An unowned site is adopted by the first signed-in owner who registers it again.
+ */
+export async function registerSite(
+  siteKey: string,
+  dashboardKey: string,
+  name: string,
+  ownerId?: string,
+  ownerEmail?: string | null,
+): Promise<"created" | "exists" | "conflict" | "owned-by-other"> {
+  const db = backend();
+  const hash = hashKey(dashboardKey);
+  const email = cleanEmail(ownerEmail);
+  const site: Site = {
+    siteKey,
+    dashboardKeyHash: hash,
+    name: name.slice(0, 80),
+    createdAt: new Date().toISOString(),
+    plan: "free",
+    ...(ownerId ? { ownerId } : {}),
+    ...(ownerId && email ? { ownerEmail: email } : {}),
+  };
+  if (await db.insertSite(site)) return "created";
+  const updated = await db.updateSite<Site, "exists" | "conflict" | "owned-by-other">(siteKey, (existing) => {
+    if (existing.dashboardKeyHash !== hash) return "conflict";
+    if (ownerId && existing.ownerId && existing.ownerId !== ownerId) return "owned-by-other";
+    if (ownerId && !existing.ownerId) {
+      existing.ownerId = ownerId;
+      if (email) existing.ownerEmail = email;
+    } else if (ownerId && email && !existing.ownerEmail) existing.ownerEmail = email;
+    return "exists";
+  });
+  // Insert failed but the key isn't there: the dashboard key is already used by another site.
+  return updated?.result ?? "conflict";
+}
+
+export async function getSite(siteKey: string): Promise<Site | null> {
+  if (!SITE_KEY_RE.test(siteKey)) return null;
+  return backend().getSite<Site>(siteKey);
+}
+
+export async function listSitesByOwner(ownerId: string): Promise<Site[]> {
+  return backend().listSitesByOwner<Site>(ownerId);
+}
+
+export async function listAllSites(): Promise<Site[]> {
+  return backend().listSites<Site>();
+}
+
+export async function getSiteByDashboardKey(dashboardKey: string): Promise<Site | null> {
+  if (!DASHBOARD_KEY_RE.test(dashboardKey)) return null;
+  return backend().getSiteByDashboardHash<Site>(hashKey(dashboardKey));
+}
+
+/** Adds a site opened by its private link to the viewer's account. */
+export async function claimSite(
+  dashboardKey: string,
+  ownerId: string,
+  ownerEmail?: string | null,
+): Promise<{ result: "claimed" | "already-yours" | "owned-by-other" | "not-found"; siteKey?: string }> {
+  const site = await getSiteByDashboardKey(dashboardKey);
+  if (!site) return { result: "not-found" };
+  const email = cleanEmail(ownerEmail);
+  const updated = await backend().updateSite<Site, "claimed" | "already-yours" | "owned-by-other">(site.siteKey, (s) => {
+    if (s.ownerId === ownerId) return "already-yours";
+    if (s.ownerId) return "owned-by-other";
+    s.ownerId = ownerId;
+    if (email) s.ownerEmail = email;
+    return "claimed";
+  });
+  if (!updated) return { result: "not-found" };
+  return updated.result === "owned-by-other" ? { result: updated.result } : { result: updated.result, siteKey: site.siteKey };
+}
+
+export async function saveLastAudit(siteKey: string, report: AuditReport): Promise<void> {
+  await updateSite(siteKey, (site) => {
+    const prev = site.lastAudit;
+    // Only compare like with like: an audit of a different URL is not "the previous run".
+    if (prev && prev.finalUrl === report.finalUrl && prev.facts) site.prevAudit = prev;
+    else if (prev && prev.finalUrl !== report.finalUrl) delete site.prevAudit;
+    site.lastAudit = report;
+  });
+}
+
+// ---------------------------------------------------------------- Hits
+
+export async function appendHit(siteKey: string, hit: StoredHit): Promise<void> {
+  await backend().appendHit(siteKey, hit);
+}
+
+export async function readHits(siteKey: string, sinceTs: number): Promise<StoredHit[]> {
+  return backend().readHits<StoredHit>(siteKey, sinceTs);
+}
+
+export async function pruneOldHits(now = Date.now()): Promise<number> {
+  return backend().pruneHits(now - HIT_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+}
+
+// ---------------------------------------------------------------- Small documents (CLI auth)
+
+export function readDoc<T>(name: string, fallback: T): Promise<T> {
+  return backend().readDoc(name, fallback);
+}
+
+export function updateDoc<T, R>(name: string, fallback: T, change: (doc: T) => R): Promise<R> {
+  return backend().updateDoc(name, fallback, change);
+}
+
+// ---------------------------------------------------------------- Pro waitlist
+// Launch is free-only; Pro (research, briefs, AI-answer check, journeys) opens to this list first.
+// The email is personal data: list it in the privacy policy and use it only to announce Pro.
+
+export const WAITLIST_WANTS = ["research", "briefs", "ai-check", "journeys"] as const;
+export const WAITLIST_FROM = ["pricing", "pro", "dashboard", "cli", "api"] as const;
+export type WaitlistWant = (typeof WAITLIST_WANTS)[number];
+
+export interface WaitlistEntry {
+  email: string;
+  joinedAt: string;
+  site?: string;
+  want?: WaitlistWant;
+  /** Which surface sent them: a count of demand by channel, not tracking. */
+  from?: (typeof WAITLIST_FROM)[number];
+}
+
+export async function readWaitlist(): Promise<WaitlistEntry[]> {
+  return readDoc<WaitlistEntry[]>("waitlist", []);
+}
+
+/** Adds or updates an entry (one per email). Returns whether it was new. */
+export async function joinWaitlist(entry: Omit<WaitlistEntry, "joinedAt">): Promise<"added" | "updated"> {
+  return updateDoc<WaitlistEntry[], "added" | "updated">("waitlist", [], (list) => {
+    const email = entry.email.toLowerCase();
+    const existing = list.find((e) => e.email === email);
+    if (existing) {
+      // Re-joining updates what they told us; blank fields keep the earlier answer.
+      for (const [k, v] of Object.entries(entry)) if (v !== undefined && k !== "email") (existing as unknown as Record<string, unknown>)[k] = v;
+      return "updated";
+    }
+    list.push({ ...entry, email, joinedAt: new Date().toISOString() });
+    return "added";
+  });
+}
