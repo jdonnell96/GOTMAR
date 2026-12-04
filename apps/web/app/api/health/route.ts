@@ -17,6 +17,13 @@ export async function GET(): Promise<Response> {
     await db.ping();
     return Response.json({ ok: true, storage: db.kind, missing }, { headers: { "cache-control": "no-store" } });
   } catch (err) {
+    // Host and port only (never the user or password), in the server log rather than the public response.
+    let target = "unparseable DATABASE_URL";
+    try {
+      const u = new URL(process.env.DATABASE_URL ?? "");
+      target = `${u.hostname}:${u.port || "5432"}`;
+    } catch {}
+    console.error(`[health] storage check failed (${target}): ${describe(err)}`);
     return Response.json({ ok: false, error: describe(err), missing }, { status: 503, headers: { "cache-control": "no-store" } });
   }
 }
