@@ -17,6 +17,17 @@ export async function GET(): Promise<Response> {
     await db.ping();
     return Response.json({ ok: true, storage: db.kind, missing }, { headers: { "cache-control": "no-store" } });
   } catch (err) {
-    return Response.json({ ok: false, error: (err as Error).message, missing }, { status: 503, headers: { "cache-control": "no-store" } });
+    return Response.json({ ok: false, error: describe(err), missing }, { status: 503, headers: { "cache-control": "no-store" } });
   }
+}
+
+/** A useful, value-free reason. Connection failures are often an AggregateError with an empty message. */
+function describe(err: unknown): string {
+  const e = err as { message?: string; code?: string; errors?: Array<{ code?: string; message?: string }> };
+  const inner = (e.errors ?? []).map((x) => x.code ?? x.message).filter(Boolean);
+  const reason = e.message || e.code || inner.join(", ") || "unknown error";
+  if (inner.includes("ENETUNREACH") || inner.includes("EHOSTUNREACH") || e.code === "ENETUNREACH") {
+    return `${reason}: the database host isn't reachable over IPv4. On Supabase, use the Transaction pooler URI (port 6543), not the direct connection.`;
+  }
+  return reason;
 }
