@@ -104,5 +104,7 @@ export async function POST(request: Request): Promise<Response> {
     return new Response(limit === "cap" ? "daily limit reached" : "slow down", { status: 429, headers: { "retry-after": limit === "cap" ? "3600" : "60" } });
   }
   await appendHit(siteKey, hit);
+  // Add to the shared daily count once the response is out (batched; most hits skip the database).
+  after(() => syncUsage(siteKey, (k, day, n) => backend().addUsage(k, day, n)));
   return new Response(null, { status: 204 });
 }

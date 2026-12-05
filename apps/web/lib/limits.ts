@@ -87,7 +87,8 @@ export async function syncUsage(
   try {
     const total = await add(siteKey, u.day, n);
     u.synced = Math.max(u.synced + n, total);
-  } catch {
+  } catch (err) {
+    console.warn(`[gotmar] usage sync failed for ${siteKey}: ${(err as Error)?.message ?? err}`);
     u.pending += n;
   } finally {
     u.syncing = false;

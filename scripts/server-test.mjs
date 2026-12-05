@@ -208,6 +208,11 @@ await check("daily cap is shared: other instances' hits count, batches sync, fai
   await limits.syncUsage("gm_flaky", flaky, t + 20_000);
   assert.equal(batch.at(-1), 2, "hits from a failed sync are kept for the next one");
 });
+await check("the collector syncs the daily count after each accepted hit", () => {
+  const route = readFileSync(join(web, "app", "api", "collect", "route.ts"), "utf8");
+  const tail = route.slice(route.indexOf("await appendHit("));
+  assert.match(tail, /after\(\(\) => syncUsage\(siteKey,/, "after(() => syncUsage(...)) follows appendHit");
+});
 await check("unknown site keys are looked up once and cached", async () => {
   let lookups = 0;
   const lookup = async (k) => (lookups++, k === "gm_real");
