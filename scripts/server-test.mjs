@@ -231,14 +231,14 @@ await check("Monday note email: escaped HTML, plain text, one-click unsubscribe 
   const msg = email.renderNoteEmail({
     siteName: "Paidly <script>",
     note: { subject: "Paidly: 12 visits", paragraphs: ["12 visits & 3 sign-ups.", "Fix <b>this</b>."] },
-    dashboardUrl: "https://gotmar.ai/d/gm_x",
-    unsubscribeUrl: "https://gotmar.ai/api/unsubscribe?s=gm_x&t=abc",
+    dashboardUrl: "https://getgotmar.com/d/gm_x",
+    unsubscribeUrl: "https://getgotmar.com/api/unsubscribe?s=gm_x&t=abc",
   });
   assert.match(msg.html, /Paidly &lt;script&gt;/);
   assert.doesNotMatch(msg.html, /<script>|<b>this/);
   assert.match(msg.text, /12 visits & 3 sign-ups\./);
   assert.equal(msg.headers["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
-  assert.match(msg.headers["List-Unsubscribe"], /^<https:\/\/gotmar\.ai\/api\/unsubscribe/);
+  assert.match(msg.headers["List-Unsubscribe"], /^<https:\/\/getgotmar\.com\/api\/unsubscribe/);
 });
 
 console.log(`\n${passed} server checks passed`);

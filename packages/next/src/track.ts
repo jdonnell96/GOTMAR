@@ -2,12 +2,12 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 import { RELAY_PATH } from "./relay-path.js";
 import { classifyBot, classifySource, deviceFromUa, type BotInfo, type SourceInfo } from "./classify.js";
 
-export const DEFAULT_ENDPOINT = "https://gotmar.ai";
+export const DEFAULT_ENDPOINT = "https://getgotmar.com";
 
 export interface GotmarOptions {
   /** Public site key from `npx gotmar init` (starts with gm_). */
   siteKey: string;
-  /** Collector base URL. Defaults to https://gotmar.ai. */
+  /** Collector base URL. Defaults to https://getgotmar.com. */
   endpoint?: string;
   /** Count visits on localhost / 127.0.0.1 (off by default so dev traffic is ignored). */
   trackLocalhost?: boolean;

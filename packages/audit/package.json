@@ -10,7 +10,7 @@
     "crawler",
     "ai-search"
   ],
-  "homepage": "https://gotmar.ai/docs",
+  "homepage": "https://getgotmar.com/docs",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

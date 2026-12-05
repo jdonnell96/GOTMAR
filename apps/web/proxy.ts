@@ -11,7 +11,7 @@ const clerkOn = !!(process.env.CLERK_SECRET_KEY && process.env.NEXT_PUBLIC_CLERK
 export default gotmar(
   {
     siteKey: "gm_c3f917d870ec1fc695fc5cbca8fba6",
-    endpoint: process.env.GOTMAR_PUBLIC_URL ?? "https://gotmar.ai",
+    endpoint: process.env.GOTMAR_PUBLIC_URL ?? "https://getgotmar.com",
     ignore: ["/d/", "/cli/", "/sites", "/sign-in", "/sign-up", "/api/"],
   },
   clerkOn ? clerkMiddleware() : () => NextResponse.next(),

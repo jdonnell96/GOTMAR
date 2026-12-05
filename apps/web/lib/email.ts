@@ -45,7 +45,7 @@ export type SendResult = "sent" | "outbox" | "not-configured" | "failed";
 
 export async function sendEmail(to: string, msg: NoteEmail): Promise<SendResult> {
   const key = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM ?? "Gotmar <monday@gotmar.ai>";
+  const from = process.env.EMAIL_FROM ?? "Gotmar <monday@getgotmar.com>";
   if (!key) {
     if (process.env.NODE_ENV === "production") return "not-configured";
     const dir = path.join(process.env.GOTMAR_DATA_DIR ?? path.join(process.cwd(), ".data"), "outbox");

@@ -7,7 +7,7 @@ import { clerkConfigured } from "@/lib/auth";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.GOTMAR_PUBLIC_URL ?? "https://gotmar.ai"),
+  metadataBase: new URL(process.env.GOTMAR_PUBLIC_URL ?? "https://getgotmar.com"),
   title: { default: "Gotmar: go-to-market for vibe-coded apps", template: "%s | Gotmar" },
   description:
     "One command sets up indexing, analytics, SEO and AI-search for your app. Your coding agent does the work; Gotmar tells you who's finding you.",

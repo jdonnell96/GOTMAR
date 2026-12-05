@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-export const DEFAULT_ENDPOINT = "https://gotmar.ai";
+export const DEFAULT_ENDPOINT = "https://getgotmar.com";
 export const CONFIG_FILE = "gotmar.config.json";
 export const ENV_FILE = ".env.local";
 

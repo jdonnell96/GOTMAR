@@ -2,7 +2,7 @@
   "name": "@gotmar/web",
   "version": "0.0.1",
   "private": true,
-  "description": "gotmar.ai: landing page, free audit, dashboard and collector API.",
+  "description": "getgotmar.com: landing page, free audit, dashboard and collector API.",
   "scripts": {
     "dev": "next dev --port 3000",
     "build": "next build",

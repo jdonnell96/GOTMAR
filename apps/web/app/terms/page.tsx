@@ -12,7 +12,7 @@ export default function Terms() {
       <p className="muted">Last updated: 4 December 2026</p>
 
       <p>
-        These terms are an agreement between you and [COMPANY LEGAL NAME] (&ldquo;Gotmar&rdquo;, &ldquo;we&rdquo;). By using gotmar.ai, the
+        These terms are an agreement between you and [COMPANY LEGAL NAME] (&ldquo;Gotmar&rdquo;, &ldquo;we&rdquo;). By using getgotmar.com, the
         <code>gotmar</code> CLI or the <code>@gotmar/next</code> package you agree to them.
       </p>
 

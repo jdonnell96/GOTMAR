@@ -1,5 +1,5 @@
 /**
- * Who is signed in to gotmar.ai.
+ * Who is signed in to getgotmar.com.
  *
  * - "clerk": production. Set CLERK_SECRET_KEY and NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY.
  * - "dev":   no Clerk keys and not a production build. A local email-only sign-in so the whole

@@ -40,7 +40,7 @@ export function credentialFor(endpoint: string): Credential | null {
   return readCredentials().endpoints[norm(endpoint)] ?? null;
 }
 
-/** --endpoint, then GOTMAR_ENDPOINT, then this project's gotmar.config.json, then gotmar.ai. */
+/** --endpoint, then GOTMAR_ENDPOINT, then this project's gotmar.config.json, then getgotmar.com. */
 export function endpointFrom(flags: Record<string, string | boolean>): string {
   return norm(
     (typeof flags.endpoint === "string" && flags.endpoint) ||

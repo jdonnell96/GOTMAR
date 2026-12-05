@@ -12,4 +12,4 @@ console.log(report.score, report.grade);
 console.log(toAgentPrompt(report)); // the fixes, written for a coding agent
 ```
 
-Most people use it through the CLI: `npx gotmar audit https://your-site.com`. Docs: https://gotmar.ai/docs
+Most people use it through the CLI: `npx gotmar audit https://your-site.com`. Docs: https://getgotmar.com/docs

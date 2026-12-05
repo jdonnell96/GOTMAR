@@ -4,7 +4,7 @@ Gotmar for Next.js (14, 15 and 16, App Router). It counts visits, referrers and 
 
 There's no cookie, no browser storage and no visitor ID, and IP addresses and user agents are never stored.
 
-You usually don't install this by hand: run `npx gotmar init` in your app and have your coding agent follow the `GOTMAR.md` it writes. Docs: https://gotmar.ai/docs
+You usually don't install this by hand: run `npx gotmar init` in your app and have your coding agent follow the `GOTMAR.md` it writes. Docs: https://getgotmar.com/docs
 
 ## Tracking: the one line
 
@@ -22,7 +22,7 @@ export const config = {
 
 If you already have a proxy or middleware, wrap it with `gotmar({ siteKey }, clerkMiddleware())`. Each visit is sent after the response goes out (`waitUntil`), so pages aren't held up. Visits from localhost are ignored unless you pass `trackLocalhost: true`.
 
-Options: `siteKey`, `endpoint` (defaults to https://gotmar.ai), `trackLocalhost`, `ignore` (path prefixes or regexes) and `debug`.
+Options: `siteKey`, `endpoint` (defaults to https://getgotmar.com), `trackLocalhost`, `ignore` (path prefixes or regexes) and `debug`.
 
 ## Clicks and scroll depth (optional)
 

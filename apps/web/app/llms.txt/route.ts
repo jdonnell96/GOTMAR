@@ -9,14 +9,14 @@ export const GET = gotmarLlmsTxt({
     {
       title: "Key pages",
       links: [
-        { title: "Home", url: "https://gotmar.ai/", note: "What Gotmar does and pricing" },
-        { title: "Free audit", url: "https://gotmar.ai/audit", note: "See a site the way search and AI crawlers do" },
-        { title: "Pro waitlist", url: "https://gotmar.ai/pro", note: "What Pro will add; join for first access" },
+        { title: "Home", url: "https://getgotmar.com/", note: "What Gotmar does and pricing" },
+        { title: "Free audit", url: "https://getgotmar.com/audit", note: "See a site the way search and AI crawlers do" },
+        { title: "Pro waitlist", url: "https://getgotmar.com/pro", note: "What Pro will add; join for first access" },
       ],
     },
     {
       title: "For agents",
-      links: [{ title: "Audit API", url: "https://gotmar.ai/api/audit?url=example.com", note: "JSON report plus a fix prompt" }],
+      links: [{ title: "Audit API", url: "https://getgotmar.com/api/audit?url=example.com", note: "JSON report plus a fix prompt" }],
     },
   ],
 });

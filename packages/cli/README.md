@@ -8,7 +8,7 @@ npx gotmar init
 
 Then tell your agent (Cursor, Claude Code, Copilot, Lovable…): *"Set up Gotmar by following GOTMAR.md."* It adds tracking, metadata, sitemap, robots.txt, llms.txt and structured data. When it's done, it lists the few steps only you can do, such as verifying in Google Search Console.
 
-Docs: https://gotmar.ai/docs
+Docs: https://getgotmar.com/docs
 
 ## Commands
 

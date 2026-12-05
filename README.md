@@ -21,7 +21,7 @@ come later on Pro, which has a waitlist.
 | `packages/cli` | `gotmar` CLI: `init`, `audit`, `indexnow`, `research` (Pro, waitlist), `dashboard`. `templates/GOTMAR.md` is the core of the product. |
 | `packages/next` | `@gotmar/next`: `gotmar()` proxy wrapper (server-side tracking, no script/cookie/IP), `gotmarEvent()`, and `gotmarSitemap`, `gotmarRobots`, `gotmarLlmsTxt`, `gotmarIndexNowKey`, `gotmarJsonLd` helpers. |
 | `packages/audit` | `@gotmar/audit`: SEO + AI-search audit of raw HTML (what crawlers see), with every fix written as an agent instruction. |
-| `apps/web` | gotmar.ai: landing page, free `/audit`, Pro waitlist `/pro`, `/docs`, `/privacy`, `/terms`, private dashboard `/d/<key>`, and the APIs (`/api/collect`, `/api/sites`, `/api/audit`, `/api/research`, `/api/waitlist`, `/api/cron/weekly`, `/api/unsubscribe`, `/api/health`). |
+| `apps/web` | getgotmar.com: landing page, free `/audit`, Pro waitlist `/pro`, `/docs`, `/privacy`, `/terms`, private dashboard `/d/<key>`, and the APIs (`/api/collect`, `/api/sites`, `/api/audit`, `/api/research`, `/api/waitlist`, `/api/cron/weekly`, `/api/unsubscribe`, `/api/health`). |
 | `examples/demo` | "Tidy Invoice", a sample app set up by following GOTMAR.md. Used for the end-to-end test. |
 | `scripts/server-test.mjs` | Storage (file store and Postgres via in-process PGlite), SSRF guard, collector limits and email rendering. |
 | `scripts/smoke-test.mjs` | Unit checks, plus `--live` traffic, accounts, weekly email and unsubscribe tests against the running demo + collector. |
@@ -31,7 +31,7 @@ come later on Pro, which has a waitlist.
 ```powershell
 npm install
 npm run build:packages
-npm run dev:web        # gotmar.ai on http://localhost:3000
+npm run dev:web        # getgotmar.com on http://localhost:3000
 npm run dev:demo       # demo app on http://localhost:3001
 npm test               # server tests, then unit checks + crawl/CI/launch/init against local fixture sites (no servers needed)
 npm run test:server    # storage on files and on Postgres (PGlite), SSRF guard, limits, email
@@ -43,7 +43,7 @@ node packages/cli/dist/index.js audit https://any-site.com --pages 25
 
 | Command | What it does |
 |---|---|
-| `gotmar login` / `logout` / `whoami` | Device-code sign-in (like `gh auth login`): prints a link and a code, the person approves it while signed in to gotmar.ai, the CLI stores a token in `~/.gotmar/credentials.json`. `logout` revokes it on the server. |
+| `gotmar login` / `logout` / `whoami` | Device-code sign-in (like `gh auth login`): prints a link and a code, the person approves it while signed in to getgotmar.com, the CLI stores a token in `~/.gotmar/credentials.json`. `logout` revokes it on the server. |
 | `gotmar init` | Writes GOTMAR.md for the coding agent (adds a Clerk sign-up step and a Stripe revenue step when it detects them), points AGENTS.md / CLAUDE.md / Cursor rules at it, registers the site. |
 | `gotmar audit <url>` | SEO + AI-search audit. `--pages N` also crawls N sitemap pages and their internal links (broken pages, noindex, duplicate titles, canonicals pointing elsewhere, broken links, pages missing from the sitemap). |
 | `gotmar audit <preview> --preview --against <prod> --fail-on critical` | CI mode: ignores Vercel's preview-only `X-Robots-Tag`, compares with production, and exits 1 only on **new** issues. Fails too if the preview can't be audited at all. Writes a GitHub job summary. |

@@ -1,7 +1,7 @@
 /**
  * Short-lived signed tokens for the click-map overlay. The dashboard mints one; the
  * customer's site passes it back through its /_gotmar relay. The dashboard key never
- * leaves gotmar.ai, and a leaked token expires within the hour and only reads one site's
+ * leaves getgotmar.com, and a leaked token expires within the hour and only reads one site's
  * aggregate click counts.
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";

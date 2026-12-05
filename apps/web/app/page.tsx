@@ -38,8 +38,8 @@ export default function Home() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: gotmarJsonLd([
-            { "@type": "Organization", name: "Gotmar", url: "https://gotmar.ai" },
-            { "@type": "WebSite", name: "Gotmar", url: "https://gotmar.ai" },
+            { "@type": "Organization", name: "Gotmar", url: "https://getgotmar.com" },
+            { "@type": "WebSite", name: "Gotmar", url: "https://getgotmar.com" },
             {
               "@type": "SoftwareApplication",
               name: "Gotmar",

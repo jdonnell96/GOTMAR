@@ -15,7 +15,7 @@ export { isAllowed, parseRobots } from "./robots.js";
 export { newIssues } from "./crawl.js";
 export { LAUNCH_CHANNELS, trackedLink, type LaunchChannel } from "./launch.js";
 
-const DEFAULT_UA = "Mozilla/5.0 (compatible; GotmarAudit/0.1; +https://gotmar.ai/bot)";
+const DEFAULT_UA = "Mozilla/5.0 (compatible; GotmarAudit/0.1; +https://getgotmar.com/bot)";
 
 /** Crawlers that decide whether you show up in classic search. */
 export const SEARCH_BOTS = ["Googlebot", "Bingbot"];

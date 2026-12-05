@@ -12,7 +12,7 @@
     "cli",
     "ai-agents"
   ],
-  "homepage": "https://gotmar.ai/docs",
+  "homepage": "https://getgotmar.com/docs",
   "type": "module",
   "bin": {
     "gotmar": "./dist/index.js"
