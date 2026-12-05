@@ -73,6 +73,22 @@ async function storageSuite(label) {
     assert.equal((await store.getSite(siteKey)).listingsDone.length, 12);
   });
 
+  await check(`${label}: site address comes from the owner only; init and audits fill blanks, Settings overrides`, async () => {
+    const k3 = key("gm_", Math.floor(Math.random() * 1e12) + 3);
+    const d3 = key("gmd_", Math.floor(Math.random() * 1e12) + 3);
+    await store.registerSite(k3, d3, "addr");
+    // Forged visit data names another host: it must never become the address.
+    await store.appendHit(k3, { kind: "view", ts: Date.now(), host: "attacker.test", path: "/" });
+    assert.equal(store.siteAddress(await store.getSite(k3)), null);
+    assert.equal(await store.setSiteUrl(k3, "javascript:alert(1)"), null);
+    assert.equal(await store.setSiteUrl(k3, "myapp.test/pricing", true), "https://myapp.test");
+    assert.equal(await store.setSiteUrl(k3, "https://other.test", true), "https://other.test");
+    assert.equal((await store.getSite(k3)).siteUrl, "https://myapp.test", "fill-only keeps the first address");
+    await store.setSiteUrl(k3, "https://www.myapp.test/");
+    assert.equal(store.siteAddress(await store.getSite(k3)), "https://www.myapp.test", "Settings overrides");
+    assert.equal(store.siteAddress({ lastAudit: { finalUrl: "https://audited.test/start" } }), "https://audited.test");
+  });
+
   await check(`${label}: hits read back by time; old ones pruned after 90 days`, async () => {
     const now = Date.now();
     await store.appendHit(siteKey, { kind: "view", ts: now - 100 * 864e5, host: "a.test", path: "/old" });
@@ -164,6 +180,18 @@ await check("the connection's own DNS lookup refuses a name that resolves to a p
 });
 process.env.NODE_ENV = "test";
 
+console.log("\nSite address");
+await check("cleanSiteUrl keeps plain http(s) origins and refuses everything else", () => {
+  const { cleanSiteUrl } = require("./store.js");
+  assert.equal(cleanSiteUrl("myapp.com"), "https://myapp.com");
+  assert.equal(cleanSiteUrl(" https://myapp.com/pricing?x=1#y "), "https://myapp.com");
+  assert.equal(cleanSiteUrl("http://localhost:3000/"), "http://localhost:3000");
+  assert.equal(cleanSiteUrl("myapp.com:8443"), "https://myapp.com:8443");
+  for (const bad of ["javascript:alert(1)", "data:text/html,hi", "mailto:a@b.com", "https://user:pw@myapp.com", "ftp://myapp.com", "https://intranet", "", "x".repeat(400), 42, null]) {
+    assert.equal(cleanSiteUrl(bad), null, String(bad).slice(0, 40));
+  }
+});
+
 console.log("\nCollector limits");
 const limits = require("./limits.js");
 await check("per-site token bucket refills over time; other sites are unaffected", () => {
@@ -174,6 +202,18 @@ await check("per-site token bucket refills over time; other sites are unaffected
   assert.equal(limits.takeHit("gm_flood", t0), "rate");
   assert.equal(limits.takeHit("gm_quiet", t0), "ok");
   assert.equal(limits.takeHit("gm_flood", t0 + 30_000), "ok", "half a minute refills half the bucket");
+});
+await check("per-caller limit for public endpoints: fixed window per route and caller", () => {
+  const t0 = 5_000_000;
+  for (let i = 0; i < 5; i++) assert.equal(limits.allowRequest("waitlist", "203.0.113.9", 5, t0), true);
+  assert.equal(limits.allowRequest("waitlist", "203.0.113.9", 5, t0 + 1000), false);
+  assert.equal(limits.allowRequest("waitlist", "203.0.113.10", 5, t0 + 1000), true, "other callers unaffected");
+  assert.equal(limits.allowRequest("audit", "203.0.113.9", 5, t0 + 1000), true, "other routes unaffected");
+  assert.equal(limits.allowRequest("waitlist", "203.0.113.9", 5, t0 + 60_000), true, "a new minute resets");
+  const h = new Headers({ "x-forwarded-for": "198.51.100.7, 10.0.0.1" });
+  assert.equal(limits.callerIp(h), "198.51.100.7");
+  assert.equal(limits.callerIp(new Headers({ "x-real-ip": "198.51.100.8", "x-forwarded-for": "1.2.3.4" })), "198.51.100.8");
+  assert.equal(limits.tooManyRequests().status, 429);
 });
 await check("daily cap is shared: other instances' hits count, batches sync, failures retry", async () => {
   const t = 5_000_000;

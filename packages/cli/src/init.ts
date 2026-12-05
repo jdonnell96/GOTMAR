@@ -174,7 +174,7 @@ export async function init(flags: Record<string, string | boolean>): Promise<voi
   }
 
   const cred = credentialFor(endpoint);
-  const reg = await register(endpoint, { siteKey: config.siteKey, dashboardKey, name: pkg?.name ?? "", ...(config.profile ? { profile: config.profile } : {}) }, cred?.token ?? null);
+  const reg = await register(endpoint, { siteKey: config.siteKey, dashboardKey, name: pkg?.name ?? "", ...(config.siteUrl ? { siteUrl: config.siteUrl } : {}), ...(config.profile ? { profile: config.profile } : {}) }, cred?.token ?? null);
   let accountLine: string;
   if (reg.ok && reg.account) accountLine = c.green(`added to ${reg.account}'s sites on ${endpoint}`);
   else if (reg.ok) accountLine = `${c.green("registered with " + endpoint)} ${c.dim("(not signed in: `npx gotmar login`, then run init again to keep it in your account)")}`;

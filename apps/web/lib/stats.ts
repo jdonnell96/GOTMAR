@@ -31,7 +31,8 @@ export interface Stats {
   purchases7: number;
   countries: Count[];
   devices: Count[];
-  siteUrl: string | null;
+  /** Most common host in visit data. A hint for the owner only: anyone with the site key can send hits. */
+  seenHost: string | null;
 }
 
 /** "$38.00 + €12.00", or null when there is no revenue. */
@@ -160,6 +161,6 @@ export function computeStats(hits: StoredHit[], now = Date.now()): Stats {
     purchases7,
     countries: top(countries, 6),
     devices: top(devices, 3),
-    siteUrl: topHost ? `${/^(localhost|127\.)/.test(topHost) ? "http" : "https"}://${topHost}` : null,
+    seenHost: topHost,
   };
 }

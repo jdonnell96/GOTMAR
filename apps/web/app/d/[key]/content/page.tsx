@@ -4,6 +4,7 @@ import { StateIcon } from "@/components/status-strip";
 import { DAY, loadDashboard, plural, profileGaps, viewsFromSource, viewsUnder } from "@/lib/dashboard";
 import { pageIdeas, SHARE_LOOPS } from "@/lib/grow";
 import { computeStats } from "@/lib/stats";
+import { siteAddress } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export default async function Content({ params }: { params: Promise<{ key: strin
   const change = stats.viewsPrev7 ? Math.round(((stats.views7 - stats.viewsPrev7) / stats.viewsPrev7) * 100) : null;
   const topSource = stats.topSources[0]?.name;
   const signups7 = stats.events7.find((e) => e.name === "signup")?.count ?? 0;
-  const link = stats.siteUrl ?? "[your link]";
+  const link = siteAddress(site) ?? "[your link]";
   const numbers = [
     `${plural(stats.views7, "visit")}${change !== null ? ` (${change >= 0 ? "+" : ""}${change}% on last week)` : ""}`,
     signups7 ? plural(signups7, "sign-up") : null,

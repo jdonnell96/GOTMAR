@@ -3,7 +3,7 @@ import { LaunchPlan } from "@/components/launch-plan";
 import { StateIcon } from "@/components/status-strip";
 import { loadDashboard, plural, viewsFromSource } from "@/lib/dashboard";
 import { listings, type Listing } from "@/lib/grow";
-import { computeStats } from "@/lib/stats";
+import { siteAddress } from "@/lib/store";
 import { launchVisits } from "@/lib/status";
 import { toggleListing } from "../actions";
 
@@ -12,7 +12,6 @@ export const dynamic = "force-dynamic";
 export default async function Launch({ params }: { params: Promise<{ key: string }> }) {
   const { key } = await params;
   const { site, hits } = await loadDashboard(key);
-  const stats = computeStats(hits);
   const all = listings(site);
   const done = new Set(site.listingsDone ?? []);
   const groups = new Map<Listing["group"], Listing[]>();
@@ -25,7 +24,7 @@ export default async function Launch({ params }: { params: Promise<{ key: string
         we track what works.
       </PageHead>
 
-      <LaunchPlan siteUrl={stats.siteUrl} rows={launchVisits(hits)} />
+      <LaunchPlan siteUrl={siteAddress(site)} settingsHref={`/d/${key}/settings`} rows={launchVisits(hits)} />
 
       <div className="card" style={{ marginTop: 16 }}>
         <div className="spread" style={{ alignItems: "flex-start" }}>

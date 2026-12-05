@@ -3,9 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { foldOther, Sankey, type SankeyLink, type SankeyNode } from "@/components/sankey";
 import { computePageStats, WINDOW_DAYS, type Flow } from "@/lib/pages";
-import { computeStats } from "@/lib/stats";
 import { siteForKey } from "@/lib/access";
-import { readHits } from "@/lib/store";
+import { readHits, siteAddress } from "@/lib/store";
 import { mintViewToken } from "@/lib/token";
 
 export const metadata: Metadata = { title: "Page", robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -38,7 +37,7 @@ export default async function PagePage({
   const hits = await readHits(site.siteKey, Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000);
   const pageStats = computePageStats(hits);
   const page = pageStats.detail(path);
-  const siteUrl = computeStats(hits).siteUrl;
+  const siteUrl = siteAddress(site);
   const mapUrl = siteUrl ? `${siteUrl}${path}?gotmar_view=${encodeURIComponent(mintViewToken(site.siteKey))}` : null;
 
   const left = flowNodes(page.arrivedFrom, "in");
@@ -170,7 +169,9 @@ export default async function PagePage({
         {mapUrl ? (
           <iframe src={mapUrl} title={`Click map of ${path}`} className="clickmap-frame" loading="lazy" />
         ) : (
-          <p className="muted">The click map appears once the site has had its first visit.</p>
+          <p className="muted">
+            Add your site&rsquo;s address in <Link href={`/d/${key}/settings`}>Settings</Link> to see the click map.
+          </p>
         )}
         <p className="muted" style={{ fontSize: "0.8rem", marginBottom: 0 }}>
           If the frame stays blank, your site blocks being embedded; use “Open on your site”. The link works for an hour.

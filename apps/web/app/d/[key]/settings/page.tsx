@@ -1,8 +1,10 @@
 import { CopyButton } from "@/components/copy-button";
 import { PageHead } from "@/components/dash-bits";
 import { loadDashboard } from "@/lib/dashboard";
+import { computeStats } from "@/lib/stats";
+import { siteAddress } from "@/lib/store";
 import Link from "next/link";
-import { saveProfile, setNoteEmail } from "../actions";
+import { saveProfile, saveSiteUrl, setNoteEmail } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -17,10 +19,13 @@ const AGENT_PROMPT = `Read our landing page, README and pricing, then fill in "p
 }
 Use only what the site and code say; leave a field out rather than guess. Then run: npx gotmar init`;
 
-export default async function Settings({ params, searchParams }: { params: Promise<{ key: string }>; searchParams: Promise<{ saved?: string }> }) {
+export default async function Settings({ params, searchParams }: { params: Promise<{ key: string }>; searchParams: Promise<{ saved?: string; error?: string }> }) {
   const { key } = await params;
-  const { saved } = await searchParams;
-  const { site } = await loadDashboard(key);
+  const { saved, error } = await searchParams;
+  const { site, hits } = await loadDashboard(key);
+  const address = siteAddress(site);
+  // A hint only: hit hosts can be sent by anyone with the public site key, so the owner confirms it.
+  const seenHost = address ? null : computeStats(hits).seenHost;
   const p = site.profile ?? {};
 
   return (
@@ -29,11 +34,46 @@ export default async function Settings({ params, searchParams }: { params: Promi
         Your product profile powers the Community, Content and AI visibility pages. It stays private to this dashboard.
       </PageHead>
 
-      {saved ? (
+      {saved === "url" ? (
+        <div className="notice-ok" role="status" style={{ marginBottom: 16 }}>
+          <strong>Saved.</strong> The click map, tracked links and weekly audit now use {address ?? "this address"}.
+        </div>
+      ) : saved ? (
         <div className="notice-ok" role="status" style={{ marginBottom: 16 }}>
           <strong>Saved.</strong> Community, Content and AI visibility now use this profile.
         </div>
       ) : null}
+      {error === "url" ? (
+        <div className="callout" role="alert" style={{ marginBottom: 16 }}>
+          That doesn&rsquo;t look like a web address. Use the form <code>https://yourapp.com</code>.
+        </div>
+      ) : null}
+
+      <form action={saveSiteUrl} className="card waitlist-form" style={{ marginBottom: 16 }}>
+        <input type="hidden" name="key" value={key} />
+        <h3 style={{ margin: 0 }}>Site address</h3>
+        <label>
+          Your live site <span className="muted field-hint">Used for the click map, tracked launch links and the weekly audit.</span>
+          <input
+            type="text"
+            name="siteUrl"
+            defaultValue={address ?? ""}
+            maxLength={300}
+            placeholder="https://yourapp.com"
+            inputMode="url"
+            autoComplete="url"
+            required
+          />
+        </label>
+        {seenHost ? (
+          <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
+            Visits so far came from <code>{seenHost}</code>. Check that&rsquo;s yours before using it.
+          </p>
+        ) : null}
+        <button className="btn btn-primary" type="submit">
+          Save address
+        </button>
+      </form>
 
       <div className="grid settings-grid">
         <form action={saveProfile} className="card waitlist-form profile-form">

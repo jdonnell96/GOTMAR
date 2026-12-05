@@ -2,6 +2,7 @@
  * Pro waitlist sign-up. Accepts the plain HTML form on /pro (works without JavaScript)
  * and JSON from anything else. Stores the email, optional site and what they want first.
  */
+import { allowRequest, callerIp } from "@/lib/limits";
 import { joinWaitlist, WAITLIST_FROM, WAITLIST_WANTS, type WaitlistEntry } from "@/lib/store";
 
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i;
@@ -30,6 +31,9 @@ export async function POST(request: Request): Promise<Response> {
     fields = {};
   }
   const back = (query: string) => Response.redirect(new URL(`/pro?${query}`, request.url), 303);
+  if (!allowRequest("waitlist", callerIp(request.headers), 5)) {
+    return isForm ? back("error=busy") : Response.json({ error: "rate_limited" }, { status: 429, headers: { "retry-after": "60" } });
+  }
 
   // Hidden field people never see; form-filling bots do. Pretend it worked.
   if (typeof fields.company === "string" && fields.company) return isForm ? back("joined=1") : Response.json({ ok: true });
@@ -45,5 +49,6 @@ export async function POST(request: Request): Promise<Response> {
     from: pick(WAITLIST_FROM, fields.from) ?? (isForm ? "pro" : "api"),
   };
   const result = await joinWaitlist(entry);
+  if (result === "full") return isForm ? back("error=busy") : Response.json({ error: "waitlist_full" }, { status: 503 });
   return isForm ? back(`joined=1${result === "updated" ? "&again=1" : ""}`) : Response.json({ ok: true, result });
 }

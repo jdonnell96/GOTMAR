@@ -75,6 +75,10 @@ export default async function ProPage({
               <div className="error-box" role="alert" style={{ marginBottom: 12 }}>
                 That email address doesn’t look right. Check it and try again.
               </div>
+            ) : error === "busy" ? (
+              <div className="error-box" role="alert" style={{ marginBottom: 12 }}>
+                Too many tries just now. Wait a minute and try again.
+              </div>
             ) : null}
             <form className="waitlist-form" action="/api/waitlist" method="post">
               <label>

@@ -5,9 +5,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { guardedFetch } from "@/lib/guard";
 import { siteForKey } from "@/lib/access";
+import { allowRequest } from "@/lib/limits";
 import { isoWeek } from "@/lib/dashboard";
 import { aiPrompts, listings } from "@/lib/grow";
-import { cleanProfile, saveLastAudit, updateSite } from "@/lib/store";
+import { cleanProfile, saveLastAudit, setSiteUrl, updateSite } from "@/lib/store";
 
 const refresh = (key: string) => revalidatePath(`/d/${key}`, "layout");
 
@@ -17,9 +18,13 @@ export async function runSiteAudit(formData: FormData): Promise<void> {
   const access = await siteForKey(key);
   if (!access || !url) return;
   const { site } = access;
+  // Each run crawls up to 26 pages of the target site: a couple a minute per site is plenty.
+  if (!allowRequest("site-audit", site.siteKey, 2)) return;
   // maxPages: also crawl up to 25 sitemap pages, so the note can say "a page broke this week".
   const report = await runAudit(url, { fetch: guardedFetch, maxPages: 25 });
   await saveLastAudit(site.siteKey, report);
+  // The owner chose this URL, so it can be the site address if none is set yet.
+  await setSiteUrl(site.siteKey, report.finalUrl, true);
   refresh(key);
 }
 
@@ -99,4 +104,14 @@ export async function setNoteEmail(formData: FormData): Promise<void> {
     site.emailOff = !on;
   });
   refresh(key);
+}
+
+/** Settings: the site address used for the click map, tracked links and weekly audits. */
+export async function saveSiteUrl(formData: FormData): Promise<void> {
+  const key = String(formData.get("key") ?? "");
+  const access = await siteForKey(key);
+  if (!access) return;
+  const saved = await setSiteUrl(access.site.siteKey, formData.get("siteUrl"));
+  refresh(key);
+  redirect(`/d/${key}/settings?${saved ? "saved=url" : "error=url"}`);
 }

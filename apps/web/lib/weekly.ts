@@ -8,7 +8,7 @@ import { renderNoteEmail, sendEmail, type SendResult } from "./email";
 import { guardedFetch } from "./guard";
 import { buildMondayNote } from "./note";
 import { computeStats } from "./stats";
-import { getSite, listAllSites, pruneOldHits, readHits, saveLastAudit, updateSite, type Site } from "./store";
+import { getSite, listAllSites, pruneOldHits, readHits, saveLastAudit, siteAddress, updateSite, type Site } from "./store";
 import { unsubscribeToken } from "./token";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -46,7 +46,7 @@ export async function runWeekly(origin: string, opts: { now?: number; deadline?:
     }
     try {
       const stats = computeStats(await readHits(site.siteKey, now - 28 * DAY), now);
-      const url = site.lastAudit?.finalUrl ?? stats.siteUrl;
+      const url = site.lastAudit?.finalUrl ?? siteAddress(site);
       if (url) {
         try {
           await saveLastAudit(site.siteKey, await runAudit(url, { fetch: guardedFetch, maxPages: 25 }));

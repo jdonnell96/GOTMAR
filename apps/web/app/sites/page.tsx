@@ -5,7 +5,7 @@ import { StatusChips } from "@/components/status-strip";
 import { authMode, currentViewer, signInPath } from "@/lib/auth";
 import { computeMilestones } from "@/lib/status";
 import { computeStats } from "@/lib/stats";
-import { listSitesByOwner, readHits } from "@/lib/store";
+import { listSitesByOwner, readHits, siteAddress } from "@/lib/store";
 
 export const metadata: Metadata = { title: "Your sites", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -19,7 +19,7 @@ export default async function SitesPage() {
     sites.map(async (site) => {
       const hits = await readHits(site.siteKey, since);
       const stats = computeStats(hits);
-      return { site, views7: stats.views7, siteUrl: stats.siteUrl, milestones: computeMilestones(hits, site.lastAudit, `/d/${site.siteKey}`) };
+      return { site, views7: stats.views7, siteUrl: siteAddress(site), milestones: computeMilestones(hits, site.lastAudit, `/d/${site.siteKey}`) };
     }),
   );
 
@@ -51,7 +51,7 @@ export default async function SitesPage() {
               <div>
                 <h3 style={{ margin: 0 }}>{site.name}</h3>
                 <div className="muted" style={{ fontSize: "0.9rem" }}>
-                  {siteUrl ?? "Waiting for the first visit"}
+                  {siteUrl ? new URL(siteUrl).host : "No site address yet"}
                 </div>
                 <StatusChips milestones={milestones} />
               </div>

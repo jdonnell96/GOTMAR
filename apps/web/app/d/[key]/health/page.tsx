@@ -1,7 +1,7 @@
 import { LINKS, newIssues } from "@gotmar/audit";
 import { AuditReportView } from "@/components/audit-report";
 import { PageHead } from "@/components/dash-bits";
-import { computeStats } from "@/lib/stats";
+import { siteAddress } from "@/lib/store";
 import { loadDashboard, plural } from "@/lib/dashboard";
 import { runSiteAudit } from "../actions";
 
@@ -10,10 +10,9 @@ export const dynamic = "force-dynamic";
 export default async function Health({ params }: { params: Promise<{ key: string }> }) {
   const { key } = await params;
   const { site, hits } = await loadDashboard(key);
-  const stats = computeStats(hits);
   const audit = site.lastAudit;
   const facts = audit?.facts;
-  const auditUrl = audit?.finalUrl ?? stats.siteUrl ?? "";
+  const auditUrl = audit?.finalUrl ?? siteAddress(site) ?? "";
   const regressions = audit && site.prevAudit ? newIssues(site.prevAudit, audit).filter((i) => i.severity !== "info") : [];
 
   const checklist: Array<{ done: boolean; label: React.ReactNode }> = [

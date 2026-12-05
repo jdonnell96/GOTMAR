@@ -112,3 +112,37 @@ export async function isKnownSite(siteKey: string, lookup: (k: string) => Promis
 export function markKnown(siteKey: string): void {
   remember(known, siteKey, { exists: true, at: Date.now() });
 }
+
+// ---------------------------------------------------------------- Public endpoints
+
+/**
+ * Per-caller limits for public endpoints that write shared documents or fetch other sites (audit,
+ * CLI login, waitlist, site registration). A fixed one-minute window per (route, caller), held in
+ * memory only: the caller's IP is never written to storage or logs. Per instance, like the
+ * collector bucket, so it slows abuse rather than setting an exact global ceiling.
+ */
+/** Free audits per caller per minute, shared by /api/audit and the /audit page. Each fetches several URLs. */
+export const AUDITS_PER_MINUTE = 6;
+
+const windows = new Map<string, { n: number; start: number }>();
+
+export function allowRequest(route: string, caller: string, perMinute: number, now = Date.now()): boolean {
+  const key = `${route}|${caller}`;
+  const w = windows.get(key);
+  if (!w || now - w.start >= 60_000) {
+    remember(windows, key, { n: 1, start: now });
+    return true;
+  }
+  if (w.n >= perMinute) return false;
+  w.n += 1;
+  return true;
+}
+
+/** The caller's IP as Vercel reports it (Vercel sets both headers itself; clients can't add to them). */
+export function callerIp(headers: Headers): string {
+  return headers.get("x-real-ip")?.trim() || headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+}
+
+export function tooManyRequests(): Response {
+  return Response.json({ error: "Too many requests. Try again in a minute." }, { status: 429, headers: { "retry-after": "60" } });
+}

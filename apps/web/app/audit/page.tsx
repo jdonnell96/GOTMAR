@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { runAudit } from "@gotmar/audit";
 import { AuditReportView } from "@/components/audit-report";
+import { headers } from "next/headers";
 import { BlockedUrlError, guardedFetch } from "@/lib/guard";
+import { allowRequest, AUDITS_PER_MINUTE, callerIp } from "@/lib/limits";
 
 export const metadata: Metadata = {
   title: "Free SEO + AI search audit",
@@ -12,7 +14,9 @@ export const metadata: Metadata = {
 export default async function AuditPage({ searchParams }: { searchParams: Promise<{ url?: string }> }) {
   const { url } = await searchParams;
   let content: React.ReactNode = null;
-  if (url) {
+  if (url && !allowRequest("audit", callerIp(await headers()), AUDITS_PER_MINUTE)) {
+    content = <div className="error-box">You&rsquo;ve run a lot of audits in the last minute. Wait a moment and try again.</div>;
+  } else if (url) {
     try {
       const report = await runAudit(url, { fetch: guardedFetch });
       content = <AuditReportView report={report} />;

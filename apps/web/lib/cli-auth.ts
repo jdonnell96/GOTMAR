@@ -41,11 +41,16 @@ export function normalizeUserCode(code: string): string | null {
   return USER_CODE_RE.test(formatted) ? formatted : null;
 }
 
-export async function startDevice(now = Date.now()): Promise<{ deviceCode: string; userCode: string }> {
+/** Live sign-in requests kept at once. Each lasts DEVICE_TTL_MS; real use is a handful. */
+const MAX_PENDING_DEVICES = 500;
+
+/** Null when too many sign-ins are pending (the caller answers 429). */
+export async function startDevice(now = Date.now()): Promise<{ deviceCode: string; userCode: string } | null> {
   const deviceCode = `gmdc_${randomBytes(24).toString("hex")}`;
   const pick = () => Array.from({ length: 4 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
-  return updateDoc<Record<string, DeviceRecord>, { deviceCode: string; userCode: string }>(DEVICE_DOC, {}, (devices) => {
+  return updateDoc<Record<string, DeviceRecord>, { deviceCode: string; userCode: string } | null>(DEVICE_DOC, {}, (devices) => {
     dropExpired(devices, now);
+    if (Object.keys(devices).length >= MAX_PENDING_DEVICES) return null;
     let userCode = `${pick()}-${pick()}`;
     while (Object.values(devices).some((d) => d.userCode === userCode)) userCode = `${pick()}-${pick()}`;
     devices[hashKey(deviceCode)] = { userCode, expiresAt: now + DEVICE_TTL_MS };

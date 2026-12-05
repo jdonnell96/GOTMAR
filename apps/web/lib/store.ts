@@ -16,6 +16,11 @@ export interface Site {
   name: string;
   createdAt: string;
   plan: "free" | "pro";
+  /**
+   * The site's address as its owner gave it (gotmar init, Settings, or their own audit): an http(s)
+   * origin. Never taken from hits, which anyone with the public site key can send.
+   */
+  siteUrl?: string;
   /** Account that owns the site (Clerk user id, or a dev_ id locally). Unset: private link only. */
   ownerId?: string;
   /** Where the Monday note goes. Set when the owner adds the site to their account. */
@@ -95,6 +100,46 @@ export function cleanProfile(input: unknown): SiteProfile {
   };
   for (const [k, v] of Object.entries(profile)) if (!v || (Array.isArray(v) && !v.length)) delete profile[k as keyof SiteProfile];
   return profile;
+}
+
+/**
+ * Turns what an owner typed ("myapp.com", "https://myapp.com/pricing") into an origin
+ * ("https://myapp.com"), or null if it isn't a plain http(s) address.
+ */
+export function cleanSiteUrl(input: unknown): string | null {
+  if (typeof input !== "string") return null;
+  let raw = input.trim();
+  if (!raw || raw.length > 300) return null;
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) raw = `https://${raw}`;
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+  if (u.username || u.password || !u.hostname) return null;
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname);
+  if (!local && !u.hostname.includes(".")) return null;
+  return u.origin;
+}
+
+/**
+ * The address Gotmar links to, frames and audits for a site. Only owner-supplied values count:
+ * the saved siteUrl, else the address the owner last audited. Hits never decide it.
+ */
+export function siteAddress(site: Pick<Site, "siteUrl" | "lastAudit">): string | null {
+  return cleanSiteUrl(site.siteUrl) ?? cleanSiteUrl(site.lastAudit?.finalUrl);
+}
+
+/** Saves the owner's site address. fillOnly: keep an address that is already set (gotmar init, audits). */
+export async function setSiteUrl(siteKey: string, input: unknown, fillOnly = false): Promise<string | null> {
+  const url = cleanSiteUrl(input);
+  if (!url) return null;
+  await updateSite(siteKey, (site) => {
+    if (!fillOnly || !site.siteUrl) site.siteUrl = url;
+  });
+  return url;
 }
 
 /** Read-modify-write one site. Returns false when the site is gone. */
@@ -251,8 +296,11 @@ export async function readWaitlist(): Promise<WaitlistEntry[]> {
 }
 
 /** Adds or updates an entry (one per email). Returns whether it was new. */
-export async function joinWaitlist(entry: Omit<WaitlistEntry, "joinedAt">): Promise<"added" | "updated"> {
-  return updateDoc<WaitlistEntry[], "added" | "updated">("waitlist", [], (list) => {
+/** The waitlist is one document; past this it needs its own table rather than a bigger blob. */
+export const WAITLIST_MAX = 20_000;
+
+export async function joinWaitlist(entry: Omit<WaitlistEntry, "joinedAt">): Promise<"added" | "updated" | "full"> {
+  return updateDoc<WaitlistEntry[], "added" | "updated" | "full">("waitlist", [], (list) => {
     const email = entry.email.toLowerCase();
     const existing = list.find((e) => e.email === email);
     if (existing) {
@@ -260,6 +308,7 @@ export async function joinWaitlist(entry: Omit<WaitlistEntry, "joinedAt">): Prom
       for (const [k, v] of Object.entries(entry)) if (v !== undefined && k !== "email") (existing as unknown as Record<string, unknown>)[k] = v;
       return "updated";
     }
+    if (list.length >= WAITLIST_MAX) return "full";
     list.push({ ...entry, email, joinedAt: new Date().toISOString() });
     return "added";
   });

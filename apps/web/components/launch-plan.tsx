@@ -6,7 +6,15 @@ import { StateIcon } from "./status-strip";
  * The dashboard's Launch section: the same channels `gotmar launch` writes to launch/LAUNCH.md, each
  * with its tracked link, and a green check once that channel has actually sent visitors.
  */
-export function LaunchPlan({ siteUrl, rows }: { siteUrl: string | null; rows: Array<{ channel: LaunchChannel; visits: number }> }) {
+export function LaunchPlan({
+  siteUrl,
+  settingsHref,
+  rows,
+}: {
+  siteUrl: string | null;
+  settingsHref: string;
+  rows: Array<{ channel: LaunchChannel; visits: number }>;
+}) {
   const base = siteUrl ? `${siteUrl.replace(/\/$/, "")}/` : null;
   const launched = rows.filter((r) => r.visits > 0);
   const total = launched.reduce((s, r) => s + r.visits, 0);
@@ -31,7 +39,7 @@ export function LaunchPlan({ siteUrl, rows }: { siteUrl: string | null; rows: Ar
       </div>
       {!base ? (
         <p className="callout" style={{ marginTop: 12 }}>
-          Your tracked links appear here once the site gets its first visit (that&rsquo;s how Gotmar learns your domain).
+          Add your site&rsquo;s address in <a href={settingsHref}>Settings</a> and your tracked links appear here.
         </p>
       ) : null}
       <div className="table-scroll">

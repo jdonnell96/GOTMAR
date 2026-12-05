@@ -1,8 +1,9 @@
+import Link from "next/link";
 import { CopyButton } from "@/components/copy-button";
 import { PageHead, ProfileNeeded, ResultPill, ago } from "@/components/dash-bits";
 import { loadDashboard, plural, profileGaps, viewsFromSource } from "@/lib/dashboard";
 import { COMMUNITY_SOURCES, communityLink, communitySearchLinks, communityTerms, hnMentions } from "@/lib/grow";
-import { computeStats } from "@/lib/stats";
+import { siteAddress } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -12,11 +13,11 @@ export default async function Community({ params }: { params: Promise<{ key: str
   const { key } = await params;
   const { site, hits } = await loadDashboard(key);
   const base = `/d/${key}`;
-  const stats = computeStats(hits);
   const terms = communityTerms(site);
   const gaps = profileGaps(site.profile).filter((g) => g === "keywords" || g === "competitors");
   const hn = await hnMentions(terms.map((t) => t.term));
-  const siteUrl = stats.siteUrl ? `${stats.siteUrl.replace(/\/$/, "")}/` : null;
+  const address = siteAddress(site);
+  const siteUrl = address ? `${address}/` : null;
 
   return (
     <main>
@@ -130,7 +131,9 @@ export default async function Community({ params }: { params: Promise<{ key: str
               })}
             </ul>
           ) : (
-            <p className="muted">Your links appear once the site gets its first visit.</p>
+            <p className="muted">
+              Add your site&rsquo;s address in <Link href={`/d/${key}/settings`}>Settings</Link> and your links appear here.
+            </p>
           )}
         </div>
       </div>
