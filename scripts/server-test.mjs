@@ -3,7 +3,7 @@
 // Usage: node scripts/server-test.mjs   (also run by `npm test`)
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,9 +15,13 @@ const web = join(root, "apps", "web");
 const out = join(root, "node_modules", ".cache", "gotmar-server-test");
 rmSync(out, { recursive: true, force: true });
 const tsc = join(root, "node_modules", "typescript", "bin", "tsc");
-const libs = ["store.ts", "db.ts", "guard.ts", "limits.ts", "email.ts"].map((f) => join(web, "lib", f));
+const libs = ["store.ts", "db.ts", "guard.ts", "limits.ts", "email.ts", "claim.ts", "origin.ts", "indexnow.ts", "setup.ts", "cli-auth.ts"].map((f) => join(web, "lib", f));
 execFileSync(process.execPath, [tsc, ...libs, "--outDir", out, "--rootDir", join(web, "lib"), "--module", "commonjs", "--moduleResolution", "node", "--target", "es2022", "--esModuleInterop", "--skipLibCheck", "--strict"], { stdio: "inherit" });
 const require = createRequire(join(out, "x.js"));
+// @gotmar/audit is an ES module; the compiled CommonJS libs get it through this small bridge.
+globalThis.__gotmarAudit = await import("@gotmar/audit");
+mkdirSync(join(out, "node_modules", "@gotmar", "audit"), { recursive: true });
+writeFileSync(join(out, "node_modules", "@gotmar", "audit", "index.js"), "module.exports = globalThis.__gotmarAudit;\n");
 
 let passed = 0;
 async function check(name, fn) {
@@ -114,6 +118,23 @@ async function storageSuite(label) {
     const list = (await store.readWaitlist()).filter((e) => e.email.endsWith(`${tag}@example.test`));
     assert.equal(list.length, 15);
     assert.equal(list.find((e) => e.email === `p0-${tag}@example.test`).want, "research");
+  });
+
+  await check(`${label}: CLI sign-in gives one token per approval, and it stops working after 180 days`, async () => {
+    const cliAuth = require("./cli-auth.js");
+    const now = Date.UTC(2026, 11, 5);
+    const device = await cliAuth.startDevice(now);
+    assert.deepEqual(await cliAuth.pollDevice(device.deviceCode, now), { status: "pending" });
+    assert.equal(await cliAuth.approveDevice(device.userCode, { id: "user_cli", email: "cli@example.test" }, now), true);
+    const got = await cliAuth.pollDevice(device.deviceCode, now);
+    assert.equal(got.status, "ok");
+    assert.deepEqual(await cliAuth.pollDevice(device.deviceCode, now), { status: "expired" }, "the code is used up");
+    const asCli = (token) => new Request("https://getgotmar.com/api/sites", { headers: { authorization: `Bearer ${token}` } });
+    assert.deepEqual(await cliAuth.userForRequest(asCli(got.token), now + 179 * 864e5), { id: "user_cli", email: "cli@example.test" });
+    assert.equal(await cliAuth.userForRequest(asCli(got.token), now + 181 * 864e5), null, "expired");
+    assert.equal(await cliAuth.userForRequest(asCli("gmu_" + "0".repeat(48)), now), null, "unknown token");
+    const stale = await cliAuth.startDevice(now);
+    assert.equal(await cliAuth.approveDevice(stale.userCode, { id: "user_cli", email: null }, now + cliAuth.DEVICE_TTL_MS + 1), false, "approval after the code expired");
   });
 }
 
@@ -279,6 +300,147 @@ await check("Monday note email: escaped HTML, plain text, one-click unsubscribe 
   assert.match(msg.text, /12 visits & 3 sign-ups\./);
   assert.equal(msg.headers["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
   assert.match(msg.headers["List-Unsubscribe"], /^<https:\/\/getgotmar\.com\/api\/unsubscribe/);
+});
+
+console.log("\nAccounts: private-link claim and form posts");
+process.env.GOTMAR_SECRET = "test-secret-for-server-checks";
+const claim = require("./claim.js");
+await check("claim cookie: round trip, then refused when expired, edited, forged or malformed", () => {
+  const dash = key("gmd_", 77);
+  const now = Date.UTC(2026, 11, 5);
+  const cookie = claim.mintClaim(dash, now);
+  assert.equal(claim.readClaim(cookie, now + 60_000), dash);
+  assert.equal(claim.readClaim(cookie, now + claim.CLAIM_TTL_MS + 1), null, "expired");
+  const [k, exp, sig] = cookie.split(".");
+  assert.equal(claim.readClaim(`${key("gmd_", 78)}.${exp}.${sig}`, now), null, "another site's key with this signature");
+  assert.equal(claim.readClaim(`${k}.${Number(exp) + 1000}.${sig}`, now), null, "expiry pushed later");
+  assert.equal(claim.readClaim(`${k}.${now + 365 * 864e5}.${sig}`, now), null, "far-future expiry");
+  assert.equal(claim.readClaim(`${k}.${exp}.${"A".repeat(sig.length)}`, now), null, "forged signature");
+  for (const bad of [undefined, null, "", "x", "a.b", `${k}.${exp}`, `gm_notadashkey.${exp}.${sig}`]) assert.equal(claim.readClaim(bad, now), null);
+  process.env.GOTMAR_SECRET = "a-different-secret";
+  assert.equal(claim.readClaim(cookie, now), null, "signed with another secret");
+  process.env.GOTMAR_SECRET = "test-secret-for-server-checks";
+});
+
+const { sameOrigin } = require("./origin.js");
+await check("form posts: the browser's own Sec-Fetch-Site decides; Origin is the fallback", () => {
+  const post = (headers) => new Request("https://getgotmar.com/api/sites/claim", { method: "POST", headers });
+  // What a real browser sends from a no-referrer dashboard page: same-origin, with Origin: null.
+  assert.equal(sameOrigin(post({ "sec-fetch-site": "same-origin", origin: "null" })), true);
+  assert.equal(sameOrigin(post({ "sec-fetch-site": "cross-site", origin: "https://getgotmar.com" })), false);
+  assert.equal(sameOrigin(post({ "sec-fetch-site": "same-site" })), false, "a sibling subdomain is not this site");
+  assert.equal(sameOrigin(post({ "sec-fetch-site": "none" })), false);
+  assert.equal(sameOrigin(post({ origin: "https://getgotmar.com" })), true);
+  assert.equal(sameOrigin(post({ origin: "https://evil.test" })), false);
+  assert.equal(sameOrigin(post({ origin: "null" })), false);
+  assert.equal(sameOrigin(post({})), false, "no browser headers at all (curl, scripts)");
+});
+
+console.log("\nFirst-run setup");
+const indexnow = require("./indexnow.js");
+const fakeSite = (files, indexNowStatus = 200) => {
+  const posts = [];
+  const fetcher = async (url, init) => {
+    if (String(url).startsWith("https://api.indexnow.org/")) {
+      posts.push(JSON.parse(init.body));
+      return new Response("", { status: indexNowStatus });
+    }
+    const body = files[new URL(url).pathname];
+    return body === undefined ? new Response("not found", { status: 404 }) : new Response(body, { status: 200 });
+  };
+  return { fetcher, posts };
+};
+const sitemap = (...urls) => `<urlset>${urls.map((u) => `<url><loc>${u}</loc></url>`).join("")}</urlset>`;
+await check("Bing submission: sends this site's sitemap pages with the key the site serves", async () => {
+  const now = Date.UTC(2026, 11, 5, 16, 52);
+  const { fetcher, posts } = fakeSite({
+    "/gotmar-indexnow.txt": "0123456789abcdef0123456789abcdef\n",
+    "/sitemap.xml": sitemap("https://app.test/", "https://app.test/pricing", "https://elsewhere.test/not-ours"),
+  });
+  const sent = await indexnow.submitIndexNow("https://app.test/any/page", fetcher, now);
+  assert.deepEqual(sent, { at: new Date(now).toISOString(), ok: true, urls: 2 });
+  assert.deepEqual(posts, [{ host: "app.test", key: "0123456789abcdef0123456789abcdef", keyLocation: "https://app.test/gotmar-indexnow.txt", urlList: ["https://app.test/", "https://app.test/pricing"] }]);
+});
+await check("Bing submission: says why when the key file or sitemap is missing, or IndexNow refuses", async () => {
+  const noKey = fakeSite({ "/sitemap.xml": sitemap("https://app.test/") });
+  const a = await indexnow.submitIndexNow("https://app.test", noKey.fetcher);
+  assert.equal(a.ok, false);
+  assert.equal(a.agentFix, true);
+  assert.match(a.message, /gotmar-indexnow\.txt/);
+  assert.equal(noKey.posts.length, 0, "nothing is sent without a key");
+  const badKey = fakeSite({ "/gotmar-indexnow.txt": "<html>Not found</html>", "/sitemap.xml": sitemap("https://app.test/") });
+  assert.equal((await indexnow.submitIndexNow("https://app.test", badKey.fetcher)).ok, false, "an HTML page is not a key");
+  const noMap = fakeSite({ "/gotmar-indexnow.txt": "0123456789abcdef" });
+  const b = await indexnow.submitIndexNow("https://app.test", noMap.fetcher);
+  assert.equal(b.agentFix, true);
+  assert.match(b.message, /sitemap\.xml/);
+  const refused = fakeSite({ "/gotmar-indexnow.txt": "0123456789abcdef", "/sitemap.xml": sitemap("https://app.test/") }, 403);
+  const c = await indexnow.submitIndexNow("https://app.test", refused.fetcher);
+  assert.equal(c.ok, false);
+  assert.equal(c.agentFix, undefined);
+  assert.match(c.message, /key file/);
+});
+
+const setup = require("./setup.js");
+await check("setup checklist: one current step at a time, each done step carries when it happened", () => {
+  const t0 = Date.UTC(2026, 11, 5, 10, 0);
+  const min = 60_000;
+  const site = { siteKey: key("gm_", 5), name: "app", createdAt: new Date(t0).toISOString() };
+  const ids = (s) => s.steps.filter((x) => x.done).map((x) => x.id);
+
+  let s = setup.computeSetup(site, [], "/d/x", t0 + min);
+  assert.deepEqual(ids(s), ["create"]);
+  assert.equal(s.steps[0].at, t0);
+  assert.equal(s.current.id, "install");
+  assert.equal(s.current.copy.text, setup.AGENT_SETUP_PROMPT);
+  assert.equal(s.live, true, "waiting for the first visit: the page refreshes itself");
+
+  // First visit arrives; the automatic audit has just started.
+  const hits = [{ kind: "view", ts: t0 + 5 * min, host: "app.test", path: "/" }];
+  site.siteUrl = "https://app.test";
+  site.autoSetupAt = new Date(t0 + 5 * min).toISOString();
+  s = setup.computeSetup(site, hits, "/d/x", t0 + 6 * min);
+  assert.equal(s.steps[1].at, t0 + 5 * min);
+  assert.equal(s.current.id, "audit");
+  assert.ok(s.current.waiting && !s.current.run, "working on it: no button yet");
+  // If the automatic run never finishes, the button comes back.
+  s = setup.computeSetup(site, hits, "/d/x", t0 + 5 * min + setup.AUTO_SETUP_WINDOW_MS + 1);
+  assert.equal(s.current.run.job, "audit");
+  assert.equal(s.live, false);
+
+  // The first hit ages out of the 28-day window: the saved time keeps the step done.
+  site.firstHitAt = new Date(t0 + 5 * min).toISOString();
+  assert.equal(setup.computeSetup(site, [], "/d/x", t0 + 40 * 864e5).steps[1].done, true);
+
+  site.lastAudit = { grade: "B", fetchedAt: new Date(t0 + 7 * min).toISOString(), finalUrl: "https://app.test/", facts: {} };
+  site.indexNow = { at: new Date(t0 + 8 * min).toISOString(), ok: false, agentFix: true, message: "Your live site doesn’t serve /gotmar-indexnow.txt yet." };
+  s = setup.computeSetup(site, hits, "/d/x", t0 + 20 * min);
+  assert.match(s.steps[2].doneText, /grade B/);
+  assert.equal(s.steps[2].at, t0 + 7 * min);
+  assert.equal(s.current.id, "bing");
+  assert.match(s.current.problem, /gotmar-indexnow/);
+  assert.equal(s.current.copy.text, setup.CRAWL_FILES_PROMPT);
+  assert.equal(s.current.run.job, "indexnow");
+
+  site.indexNow = { at: new Date(t0 + 9 * min).toISOString(), ok: true, urls: 12 };
+  s = setup.computeSetup(site, hits, "/d/x", t0 + 20 * min);
+  assert.equal(s.steps[3].doneText, "12 pages sent to Bing");
+  assert.equal(s.steps[3].at, t0 + 9 * min);
+  assert.equal(s.current.id, "google");
+  assert.equal(s.current.copy.text, setup.GOOGLE_TAG_PROMPT);
+
+  // Googlebot shows up and a launch link brings someone: nothing left, so the checklist goes away.
+  const launchSource = globalThis.__gotmarAudit.LAUNCH_CHANNELS[0].sourceNames[0];
+  const later = [
+    ...hits,
+    { kind: "bot", ts: t0 + 30 * min, bot: { name: "Googlebot" }, path: "/" },
+    { kind: "view", ts: t0 + 45 * min, host: "app.test", path: "/", src: { name: launchSource } },
+  ];
+  s = setup.computeSetup(site, later, "/d/x", t0 + 60 * min);
+  assert.deepEqual(ids(s), ["create", "install", "audit", "bing", "google", "launch"]);
+  assert.equal(s.steps[4].at, t0 + 30 * min);
+  assert.equal(s.steps[5].at, t0 + 45 * min);
+  assert.equal(s.current, null);
 });
 
 console.log(`\n${passed} server checks passed`);

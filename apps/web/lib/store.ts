@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import type { AuditReport } from "@gotmar/audit";
 import { backend } from "./db";
+import type { IndexNowResult } from "./indexnow";
 
 export const SITE_KEY_RE = /^gm_[a-f0-9]{30}$/;
 export const DASHBOARD_KEY_RE = /^gmd_[a-f0-9]{48}$/;
@@ -25,8 +26,19 @@ export interface Site {
   ownerId?: string;
   /** Where the Monday note goes. Set when the owner adds the site to their account. */
   ownerEmail?: string;
+  /**
+   * The owner turned the private link off: /d/gmd_… then opens only for the signed-in owner.
+   * Only possible once the site has an owner, so nobody is locked out.
+   */
+  linkOff?: boolean;
   /** The owner unsubscribed from the Monday note. */
   emailOff?: boolean;
+  /** When the first hit was seen (ISO), kept so setup can show it after the hit itself has aged out. */
+  firstHitAt?: string;
+  /** The last IndexNow submission from the dashboard (pages sent to Bing), or why it failed. */
+  indexNow?: IndexNowResult;
+  /** When Gotmar started its automatic first audit and Bing submission (ISO). Runs once. */
+  autoSetupAt?: string;
   /** Weekly job bookkeeping (ISO timestamps). */
   lastWeeklyAt?: string;
   lastNoteSentAt?: string;

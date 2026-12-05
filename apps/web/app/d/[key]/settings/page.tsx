@@ -4,7 +4,7 @@ import { loadDashboard } from "@/lib/dashboard";
 import { computeStats } from "@/lib/stats";
 import { siteAddress } from "@/lib/store";
 import Link from "next/link";
-import { saveProfile, saveSiteUrl, setNoteEmail } from "../actions";
+import { saveProfile, saveSiteUrl, setNoteEmail, setPrivateLink } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -19,10 +19,18 @@ const AGENT_PROMPT = `Read our landing page, README and pricing, then fill in "p
 }
 Use only what the site and code say; leave a field out rather than guess. Then run: npx gotmar init`;
 
+function maskEmail(email: string): string {
+  const [name, domain = ""] = email.split("@");
+  return `${name.slice(0, 1)}\u2022\u2022\u2022@${domain.slice(0, 1)}\u2022\u2022\u2022${domain.slice(domain.lastIndexOf("."))}`;
+}
+
 export default async function Settings({ params, searchParams }: { params: Promise<{ key: string }>; searchParams: Promise<{ saved?: string; error?: string }> }) {
   const { key } = await params;
   const { saved, error } = await searchParams;
-  const { site, hits } = await loadDashboard(key);
+  const { site, hits, viewer } = await loadDashboard(key);
+  const isOwner = !!viewer && viewer.id === site.ownerId;
+  // Someone holding only the private link doesn't get to read the owner's email address.
+  const noteEmail = site.ownerEmail ? (isOwner ? site.ownerEmail : maskEmail(site.ownerEmail)) : null;
   const address = siteAddress(site);
   // A hint only: hit hosts can be sent by anyone with the public site key, so the owner confirms it.
   const seenHost = address ? null : computeStats(hits).seenHost;
@@ -34,7 +42,11 @@ export default async function Settings({ params, searchParams }: { params: Promi
         Your product profile powers the Community, Content and AI visibility pages. It stays private to this dashboard.
       </PageHead>
 
-      {saved === "url" ? (
+      {saved === "link" ? (
+        <div className="notice-ok" role="status" style={{ marginBottom: 16 }}>
+          <strong>Saved.</strong> {site.linkOff ? "The private link is off. Open this dashboard from Your sites." : "The private link works again."}
+        </div>
+      ) : saved === "url" ? (
         <div className="notice-ok" role="status" style={{ marginBottom: 16 }}>
           <strong>Saved.</strong> The click map, tracked links and weekly audit now use {address ?? "this address"}.
         </div>
@@ -130,13 +142,38 @@ export default async function Settings({ params, searchParams }: { params: Promi
         </div>
 
         <div className="card">
+          <h3>Private link</h3>
+          {!site.ownerId ? (
+            <p>
+              Anyone with this dashboard&rsquo;s private link can open it. <Link href={`/d/${key}`}>Save the site to an account</Link>{" "}
+              and you can turn the link off.
+            </p>
+          ) : isOwner ? (
+            <form action={setPrivateLink} className="spread">
+              <input type="hidden" name="key" value={key} />
+              <input type="hidden" name="on" value={site.linkOff ? "1" : "0"} />
+              <p style={{ margin: 0 }}>
+                {site.linkOff
+                  ? "Off. Only you, signed in, can open this dashboard."
+                  : "On. Anyone with the link from gotmar init can open this dashboard. Turn it off if the link may have been shared."}
+              </p>
+              <button className="btn btn-small" type="submit">
+                {site.linkOff ? "Turn on" : "Turn off"}
+              </button>
+            </form>
+          ) : (
+            <p>This site is in a Gotmar account. Its owner can turn this private link off from here after signing in.</p>
+          )}
+        </div>
+
+        <div className="card">
           <h3>Monday note email</h3>
           {site.ownerEmail ? (
             <form action={setNoteEmail} className="spread">
               <input type="hidden" name="key" value={key} />
               <input type="hidden" name="on" value={site.emailOff ? "1" : "0"} />
               <p style={{ margin: 0 }}>
-                {site.emailOff ? "Off." : <>Goes to {site.ownerEmail} every week.</>}
+                {site.emailOff ? "Off." : <>Goes to {noteEmail} every week.</>}
               </p>
               <button className="btn btn-small" type="submit">
                 {site.emailOff ? "Turn on" : "Turn off"}

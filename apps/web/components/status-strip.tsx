@@ -44,10 +44,11 @@ function ActionLink({ action, primary = false }: { action: NonNullable<Milestone
  * The "working for you" strip at the top of a dashboard: what's live (green), what's on its way,
  * and the one next step. `example` renders it as a labelled sample (landing page).
  */
-export function StatusStrip({ milestones, example = false }: { milestones: Milestone[]; example?: boolean }) {
+export function StatusStrip({ milestones, example = false, showNext = true }: { milestones: Milestone[]; example?: boolean; showNext?: boolean }) {
   const done = milestones.filter((m) => m.state === "done").length;
   const progress = milestones.filter((m) => m.state === "progress").length;
-  const next = nextStep(milestones);
+  // While the setup checklist is open it owns "the next step": never show two.
+  const next = showNext ? nextStep(milestones) : null;
   const title = done === milestones.length ? "Everything is live" : "Working for you";
   const summary = [`${done} of ${milestones.length} live`, progress ? `${progress} in progress` : null].filter(Boolean).join(" · ");
 

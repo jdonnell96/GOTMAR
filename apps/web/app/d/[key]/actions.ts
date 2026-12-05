@@ -4,11 +4,12 @@ import { runAudit } from "@gotmar/audit";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { guardedFetch } from "@/lib/guard";
+import { submitIndexNow } from "@/lib/indexnow";
 import { siteForKey } from "@/lib/access";
 import { allowRequest } from "@/lib/limits";
 import { isoWeek } from "@/lib/dashboard";
 import { aiPrompts, listings } from "@/lib/grow";
-import { cleanProfile, saveLastAudit, setSiteUrl, updateSite } from "@/lib/store";
+import { cleanProfile, saveLastAudit, setSiteUrl, siteAddress, updateSite } from "@/lib/store";
 
 const refresh = (key: string) => revalidatePath(`/d/${key}`, "layout");
 
@@ -21,7 +22,13 @@ export async function runSiteAudit(formData: FormData): Promise<void> {
   // Each run crawls up to 26 pages of the target site: a couple a minute per site is plenty.
   if (!allowRequest("site-audit", site.siteKey, 2)) return;
   // maxPages: also crawl up to 25 sitemap pages, so the note can say "a page broke this week".
-  const report = await runAudit(url, { fetch: guardedFetch, maxPages: 25 });
+  let report;
+  try {
+    report = await runAudit(url, { fetch: guardedFetch, maxPages: 25 });
+  } catch {
+    // Not a web address, or one the server won't fetch (private network): say so on Site health.
+    redirect(`/d/${key}/health?error=url`);
+  }
   await saveLastAudit(site.siteKey, report);
   // The owner chose this URL, so it can be the site address if none is set yet.
   await setSiteUrl(site.siteKey, report.finalUrl, true);
@@ -104,6 +111,36 @@ export async function setNoteEmail(formData: FormData): Promise<void> {
     site.emailOff = !on;
   });
   refresh(key);
+}
+
+/** Setup and Site health: send every sitemap page to Bing and other IndexNow engines. */
+export async function sendToBing(formData: FormData): Promise<void> {
+  const key = String(formData.get("key") ?? "");
+  const access = await siteForKey(key);
+  if (!access) return;
+  const address = siteAddress(access.site);
+  if (!address || !allowRequest("indexnow", access.site.siteKey, 2)) return;
+  const result = await submitIndexNow(address, guardedFetch);
+  await updateSite(access.site.siteKey, (site) => {
+    site.indexNow = result;
+  });
+  refresh(key);
+}
+
+/** Settings: the signed-in owner turns the private link off or back on. */
+export async function setPrivateLink(formData: FormData): Promise<void> {
+  const key = String(formData.get("key") ?? "");
+  const on = formData.get("on") === "1";
+  const access = await siteForKey(key);
+  // Holding the link isn't enough: only the account that owns the site can change this.
+  if (!access || !access.viewer || access.site.ownerId !== access.viewer.id) return;
+  await updateSite(access.site.siteKey, (site) => {
+    if (on) delete site.linkOff;
+    else site.linkOff = true;
+  });
+  refresh(key);
+  // The private link may have just stopped working for this URL: continue on the account URL.
+  redirect(`/d/${access.site.siteKey}/settings?saved=link`);
 }
 
 /** Settings: the site address used for the click map, tracked links and weekly audits. */

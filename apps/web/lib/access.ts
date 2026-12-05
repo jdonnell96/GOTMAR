@@ -15,7 +15,11 @@ export interface SiteAccess {
 export async function siteForKey(key: string): Promise<SiteAccess | null> {
   if (DASHBOARD_KEY_RE.test(key)) {
     const site = await getSiteByDashboardKey(key);
-    return site ? { site, via: "link", viewer: await currentViewer() } : null;
+    if (!site) return null;
+    const viewer = await currentViewer();
+    // A private link the owner turned off looks like a missing page to everyone but the owner.
+    if (site.linkOff && site.ownerId && viewer?.id !== site.ownerId) return null;
+    return { site, via: "link", viewer };
   }
   if (SITE_KEY_RE.test(key)) {
     const viewer = await currentViewer();

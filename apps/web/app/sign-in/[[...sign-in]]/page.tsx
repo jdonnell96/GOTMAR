@@ -8,11 +8,14 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const { redirect_url, error } = await searchParams;
   const back = safeReturnPath(redirect_url);
   const mode = authMode();
+  // Clerk puts the return address in the URL fragment when it links between its two forms, which the
+  // server never sees. Carry it in the query string so sign-up returns to the same place as sign-in.
+  const carry = `?redirect_url=${encodeURIComponent(back)}`;
 
   return (
     <main className="wrap auth-page">
       {mode === "clerk" ? (
-        <SignIn forceRedirectUrl={back} signUpForceRedirectUrl={back} />
+        <SignIn forceRedirectUrl={back} signUpForceRedirectUrl={back} signUpUrl={`/sign-up${carry}`} />
       ) : mode === "dev" ? (
         <section className="card auth-card">
           <span className="eyebrow">Local development</span>

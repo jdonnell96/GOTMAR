@@ -1,27 +1,39 @@
 import { LINKS, newIssues } from "@gotmar/audit";
 import { AuditReportView } from "@/components/audit-report";
 import { PageHead } from "@/components/dash-bits";
+import { LocalTime } from "@/components/live";
+import { SubmitButton } from "@/components/submit-button";
 import { siteAddress } from "@/lib/store";
 import { loadDashboard, plural } from "@/lib/dashboard";
-import { runSiteAudit } from "../actions";
+import { runSiteAudit, sendToBing } from "../actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function Health({ params }: { params: Promise<{ key: string }> }) {
+export default async function Health({ params, searchParams }: { params: Promise<{ key: string }>; searchParams: Promise<{ error?: string }> }) {
   const { key } = await params;
+  const { error } = await searchParams;
   const { site, hits } = await loadDashboard(key);
   const audit = site.lastAudit;
   const facts = audit?.facts;
-  const auditUrl = audit?.finalUrl ?? siteAddress(site) ?? "";
+  const address = siteAddress(site);
+  const auditUrl = audit?.finalUrl ?? address ?? "";
+  const sent = site.indexNow;
+  const auditedAt = audit ? Date.parse(audit.fetchedAt) : NaN;
+  const firstHitAt = site.firstHitAt ? Date.parse(site.firstHitAt) : NaN;
   const regressions = audit && site.prevAudit ? newIssues(site.prevAudit, audit).filter((i) => i.severity !== "info") : [];
 
-  const checklist: Array<{ done: boolean; label: React.ReactNode }> = [
-    { done: hits.some((h) => h.kind !== "event"), label: "Tracking is receiving visits" },
+  const checklist: Array<{ done: boolean; label: React.ReactNode; at?: number }> = [
+    { done: hits.some((h) => h.kind !== "event"), label: "Tracking is receiving visits", at: Number.isFinite(firstHitAt) ? firstHitAt : undefined },
     { done: !!facts?.sitemap.found, label: "Sitemap is live" },
     { done: !!facts?.robotsTxt.found, label: "robots.txt is live" },
     { done: !!facts?.llmsTxt.found, label: "llms.txt is live (for AI tools)" },
     { done: (facts?.jsonLdTypes.length ?? 0) > 0, label: "Structured data on the homepage" },
     { done: !!facts?.ogImage, label: "Link preview image (og:image)" },
+    {
+      done: !!sent?.ok,
+      label: sent?.ok ? `${plural(sent.urls ?? 0, "page")} sent to Bing (IndexNow)` : "Pages sent to Bing (IndexNow)",
+      at: sent?.ok ? Date.parse(sent.at) || undefined : undefined,
+    },
     {
       done: !!facts?.googleVerification,
       label: (
@@ -60,10 +72,21 @@ export default async function Health({ params }: { params: Promise<{ key: string
               <li key={i}>
                 <span className={`check ${item.done ? "done" : "todo"}`}>{item.done ? "✓" : ""}</span>
                 <span>{item.label}</span>
+                {item.done && item.at ? (
+                  <span className="setup-when" style={{ marginLeft: "auto", textAlign: "right" }}>
+                    <LocalTime ts={item.at} />
+                  </span>
+                ) : null}
               </li>
             ))}
           </ul>
-          {!audit && <p className="muted" style={{ fontSize: "0.85rem", marginTop: 8 }}>Run an audit to fill in this checklist.</p>}
+          {audit && Number.isFinite(auditedAt) ? (
+            <p className="muted" style={{ fontSize: "0.85rem", margin: "8px 0 0" }}>
+              Site last checked <LocalTime ts={auditedAt} />
+            </p>
+          ) : (
+            <p className="muted" style={{ fontSize: "0.85rem", marginTop: 8 }}>Run an audit to fill in this checklist.</p>
+          )}
         </div>
         <div className="card">
           <h3>Fixing things</h3>
@@ -71,11 +94,42 @@ export default async function Health({ params }: { params: Promise<{ key: string
             Copy a fix into your coding agent, deploy, then re-run the audit. To stop a broken page reaching production, add the free
             preview check: <code>npx gotmar ci</code>.
           </p>
-          <p style={{ marginTop: 10 }}>
-            After each deploy, <code>npx gotmar indexnow</code> tells Bing, Yandex and other IndexNow engines what changed.
+          <h3 style={{ marginTop: 18 }}>Tell Bing what changed</h3>
+          {sent?.ok ? (
+            <p>
+              <span className="check done" style={{ display: "inline-grid", verticalAlign: "-4px", marginRight: 8 }}>
+                ✓
+              </span>
+              {plural(sent.urls ?? 0, "page")} sent <LocalTime ts={Date.parse(sent.at)} />. Send again after each deploy.
+            </p>
+          ) : sent?.message ? (
+            <div className="callout" role="alert">
+              {sent.message}
+            </div>
+          ) : (
+            <p>One click sends every page in your sitemap to Bing, Yandex and other IndexNow engines.</p>
+          )}
+          {address ? (
+            <form action={sendToBing} style={{ marginTop: 10 }}>
+              <input type="hidden" name="key" value={key} />
+              <SubmitButton pending="Sending…" className={sent?.ok ? "btn btn-small" : "btn btn-primary btn-small"}>
+                {sent?.ok ? "Send again" : "Send my pages to Bing"}
+              </SubmitButton>
+            </form>
+          ) : (
+            <p className="muted">Run an audit first, so Gotmar knows your site&rsquo;s address.</p>
+          )}
+          <p className="muted" style={{ fontSize: "0.85rem", marginTop: 10, marginBottom: 0 }}>
+            Your agent can do the same from the terminal: <code>npx gotmar indexnow</code>.
           </p>
         </div>
       </div>
+
+      {error === "url" ? (
+        <div className="callout" role="alert" style={{ marginTop: 16 }}>
+          That address couldn&rsquo;t be checked. Use your live site&rsquo;s public address, like <code>https://yourapp.com</code>.
+        </div>
+      ) : null}
 
       <div className="card" id="audit" style={{ marginTop: 16 }}>
         <div className="spread" style={{ marginBottom: 12 }}>
@@ -91,9 +145,7 @@ export default async function Health({ params }: { params: Promise<{ key: string
               style={{ minWidth: 260 }}
               required
             />
-            <button className="btn btn-primary btn-small" type="submit">
-              {audit ? "Re-run audit" : "Run audit"}
-            </button>
+            <SubmitButton pending="Checking… about 30 seconds">{audit ? "Re-run audit" : "Run audit"}</SubmitButton>
           </form>
         </div>
         {audit?.facts?.pagesCrawled ? (

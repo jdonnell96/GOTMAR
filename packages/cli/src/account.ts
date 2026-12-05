@@ -50,7 +50,7 @@ export function endpointFrom(flags: Record<string, string | boolean>): string {
   );
 }
 
-function openBrowser(url: string, endpoint: string): void {
+export function openBrowser(url: string, endpoint: string): void {
   // The URL comes from the server and goes through a shell on Windows: only our own origin, and
   // no characters the shell treats specially.
   if (process.env.GOTMAR_NO_BROWSER || !url.startsWith(`${endpoint}/`) || !/^https?:\/\/[\w.:\-\/?=]+$/.test(url)) return;

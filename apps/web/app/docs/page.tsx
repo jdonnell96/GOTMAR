@@ -8,8 +8,8 @@ export const metadata: Metadata = {
 };
 
 const CLI: Array<[string, string]> = [
-  ["npx gotmar init", "Writes GOTMAR.md for your agent, points AGENTS.md, CLAUDE.md and Cursor rules at it, and creates your site key and private dashboard link."],
-  ["npx gotmar login", "Signs the CLI in to your Gotmar account so init adds sites to it. Also: logout, whoami."],
+  ["npx gotmar init", "Writes GOTMAR.md for your agent, points AGENTS.md, CLAUDE.md and Cursor rules at it, and creates your site key and private dashboard link. The first run opens your dashboard (--no-open skips that)."],
+  ["npx gotmar login", "Optional. Signs the CLI in to your Gotmar account so init adds sites to it directly. Also: logout, whoami."],
   ["npx gotmar audit <url>", "SEO and AI-search audit of a live URL, as crawlers see it. --pages N crawls more pages; --prompt prints fixes for your agent."],
   ["npx gotmar ci", "Adds a GitHub Action that audits every Vercel preview and fails only on new critical problems."],
   ["npx gotmar launch", "Writes launch/LAUNCH.md: where to launch, a tracked link for each place, and copy for your agent to fill in."],
@@ -32,17 +32,23 @@ export default function Docs() {
             <code>npx gotmar init</code>
             <CopyButton text="npx gotmar init" />
           </div>
+          It opens your dashboard. Keep that tab open: each setup step gets a green check and a time as it happens.
         </li>
         <li>
-          Tell your coding agent (Cursor, Claude Code, Copilot, Lovable…): <em>&ldquo;Set up Gotmar by following GOTMAR.md.&rdquo;</em>
+          Tell your coding agent (Cursor, Claude Code, Copilot, Lovable…):
+          <div className="cmd" style={{ margin: "10px 0" }}>
+            <code>Set up Gotmar by following GOTMAR.md, then show me the human steps.</code>
+            <CopyButton text="Set up Gotmar by following GOTMAR.md, then show me the human steps." />
+          </div>
         </li>
         <li>
           Do the few steps only you can do (verify in Google Search Console, import into Bing). Your agent lists them when it finishes,
           with links. About five minutes.
         </li>
         <li>
-          Deploy, then open the dashboard link <code>init</code> printed. Run <code>npx gotmar login</code> first if you want the site in
-          your account.
+          Deploy. When the first visit arrives, Gotmar checks your site and sends your pages to Bing by itself, and the dashboard shows
+          each one as done. Click <strong>Create free account</strong> on the dashboard to keep it with your other sites. No password
+          to copy, no key to paste.
         </li>
       </ol>
       <p>Works with Next.js 14, 15 and 16 (App Router). The tracking line goes in <code>proxy.ts</code> on Next 16 and <code>middleware.ts</code> on 14 and 15.</p>
@@ -107,7 +113,8 @@ export default function Docs() {
       <p>The visit is recorded after the response is sent, so pages aren&rsquo;t held up. The optional script is a few kilobytes and loads after the page.</p>
       <h3>Is my dashboard private?</h3>
       <p>
-        Yes. It&rsquo;s either your private link (keep it secret, like a password) or, after <code>gotmar login</code>, your account.
+        Yes. It&rsquo;s either your private link (keep it secret, like a password) or your account. Once the site is in your account you
+        can turn the private link off in Settings, so only you can open the dashboard.
         Dashboards are never indexed.
       </p>
       <h3>What does Pro add?</h3>

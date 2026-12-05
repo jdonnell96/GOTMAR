@@ -1,14 +1,21 @@
 import Link from "next/link";
+import { after } from "next/server";
 import { PageHead } from "@/components/dash-bits";
+import { SetupChecklist } from "@/components/setup-checklist";
 import { StatCards } from "@/components/stat-cards";
 import { StatusStrip } from "@/components/status-strip";
-import { authMode, signInPath } from "@/lib/auth";
+import { authMode } from "@/lib/auth";
+import { autoSetup } from "@/lib/auto-setup";
 import { isoWeek, loadDashboard, plural, profileGaps, viewsUnder } from "@/lib/dashboard";
 import { aiPrompts, communityTerms, listings, pageIdeas } from "@/lib/grow";
 import { computeStats, formatRevenue } from "@/lib/stats";
+import { computeSetup } from "@/lib/setup";
 import { computeMilestones, launchVisits } from "@/lib/status";
+import { siteAddress, updateSite } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
+// The setup buttons on this page run an audit (up to 26 page fetches) in a server action.
+export const maxDuration = 60;
 
 function AccountBanner({
   dashKey,
@@ -49,10 +56,21 @@ function AccountBanner({
   if (!viewerId) {
     if (authMode() === "off") return null;
     return (
-      <div className="callout" style={box}>
-        You&rsquo;re viewing this with its private link. <Link href={signInPath(`/d/${dashKey}`)}>Sign in</Link> to keep it
-        in your account with your other sites.
-      </div>
+      <form className="callout spread" style={box} action="/api/sites/claim" method="post">
+        <input type="hidden" name="key" value={dashKey} />
+        <span>
+          <strong>Save this dashboard to an account.</strong> You&rsquo;re using its private link. A free account keeps it with your
+          other sites and sends you the Monday note.
+        </span>
+        <span className="claim-actions">
+          <button className="btn btn-primary btn-small" type="submit" name="mode" value="sign-up">
+            Create free account
+          </button>
+          <button className="btn btn-small" type="submit" name="mode" value="sign-in">
+            Sign in
+          </button>
+        </span>
+      </form>
     );
   }
   if (ownerId === viewerId) {
@@ -65,7 +83,9 @@ function AccountBanner({
   if (ownerId) return null;
   return (
     <div className="callout spread" style={box}>
-      <span>This site isn&rsquo;t in your account yet.</span>
+      <span>
+        <strong>This site isn&rsquo;t in your account yet.</strong> Add it to keep it with your other sites and get the Monday note.
+      </span>
       <form action="/api/sites/claim" method="post">
         <input type="hidden" name="key" value={dashKey} />
         <button className="btn btn-primary btn-small" type="submit">
@@ -87,6 +107,22 @@ export default async function Overview({
   const { added, claim } = await searchParams;
   const { site, via, viewer, hits } = await loadDashboard(key);
   const base = `/d/${key}`;
+
+  const address = siteAddress(site);
+  if (hits.length) {
+    // Keep when the first hit arrived, so setup can still show it after the hit ages out.
+    if (!site.firstHitAt) {
+      const first = new Date(Math.min(...hits.map((h) => h.ts))).toISOString();
+      site.firstHitAt = first;
+      after(() => updateSite(site.siteKey, (s) => void (s.firstHitAt ??= first)));
+    }
+    // The site is live and we know where it is: run the first audit and Bing submission ourselves.
+    if (address && !site.lastAudit && !site.autoSetupAt) {
+      site.autoSetupAt = new Date().toISOString();
+      after(() => autoSetup(site.siteKey, address));
+    }
+  }
+  const setup = computeSetup(site, hits, base);
 
   const stats = computeStats(hits);
   const maxDay = Math.max(1, ...stats.daily.map((d) => d.views));
@@ -154,7 +190,9 @@ export default async function Overview({
 
       <AccountBanner dashKey={key} via={via} ownerId={site.ownerId} siteKey={site.siteKey} viewerId={viewer?.id ?? null} added={!!added} claim={claim} />
 
-      <StatusStrip milestones={computeMilestones(hits, site.lastAudit, base)} />
+      <SetupChecklist setup={setup} dashKey={key} address={address} />
+
+      <StatusStrip milestones={computeMilestones(hits, site.lastAudit, base)} showNext={!setup.current} />
 
       <StatCards stats={stats} />
 

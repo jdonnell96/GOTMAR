@@ -54,16 +54,7 @@ export function safeReturnPath(value: string | null | undefined, fallback = "/si
   return value;
 }
 
-/** Form posts that change account state must come from this site. */
-export function sameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
-  try {
-    return new URL(origin).host === new URL(request.url).host;
-  } catch {
-    return false;
-  }
-}
+export { sameOrigin } from "./origin";
 
 // ---------------------------------------------------------------- local dev sign-in
 

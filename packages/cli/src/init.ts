@@ -13,7 +13,7 @@ import {
   saveConfig,
   type GotmarConfig,
 } from "./util.js";
-import { credentialFor } from "./account.js";
+import { credentialFor, openBrowser } from "./account.js";
 
 interface PackageJson {
   name?: string;
@@ -177,7 +177,7 @@ export async function init(flags: Record<string, string | boolean>): Promise<voi
   const reg = await register(endpoint, { siteKey: config.siteKey, dashboardKey, name: pkg?.name ?? "", ...(config.siteUrl ? { siteUrl: config.siteUrl } : {}), ...(config.profile ? { profile: config.profile } : {}) }, cred?.token ?? null);
   let accountLine: string;
   if (reg.ok && reg.account) accountLine = c.green(`added to ${reg.account}'s sites on ${endpoint}`);
-  else if (reg.ok) accountLine = `${c.green("registered with " + endpoint)} ${c.dim("(not signed in: `npx gotmar login`, then run init again to keep it in your account)")}`;
+  else if (reg.ok) accountLine = `${c.green("registered with " + endpoint)} ${c.dim("(no account yet: open your dashboard below and click Create free account)")}`;
   else if (reg.status === 401) accountLine = c.yellow(`not added: ${reg.message}`);
   else if (reg.status === 409) accountLine = c.yellow(`not added: ${reg.message}`);
   else accountLine = c.yellow(`not registered yet (${reg.message}). Run init again later: visits are only counted for registered sites.`);
@@ -236,9 +236,17 @@ export async function init(flags: Record<string, string | boolean>): Promise<voi
     console.log(c.yellow("! .gitignore does not ignore .env.local. Add `.env*.local` so the dashboard key stays private."));
   }
 
-  console.log(`\n${c.bold("Next:")} tell your coding agent:\n`);
-  console.log(c.cyan(`  "Set up Gotmar by following GOTMAR.md, then show me the human steps."\n`));
-  if (reg.ok && reg.account) console.log(`${c.bold("Your dashboard:")} ${endpoint.replace(/\/$/, "")}/d/${config.siteKey} ${c.dim("(signed in)")}`);
-  console.log(`${c.bold("Your private dashboard:")} ${dashboardUrl(endpoint, dashboardKey)}`);
-  console.log(c.dim("  (run `npx gotmar dashboard` to see it again)\n"));
+  const privateUrl = dashboardUrl(endpoint, dashboardKey);
+  console.log(`\n${c.bold("Next:")}\n`);
+  console.log(`  1. Tell your coding agent:`);
+  console.log(c.cyan(`     "Set up Gotmar by following GOTMAR.md, then show me the human steps."\n`));
+  console.log(`  2. Keep your dashboard open. Each step turns green there as it happens:`);
+  if (reg.ok && reg.account) console.log(`     ${endpoint.replace(/\/$/, "")}/d/${config.siteKey} ${c.dim("(signed in)")}`);
+  console.log(`     ${privateUrl} ${c.dim("(private link)")}`);
+  console.log(c.dim("     Anyone with the private link can see your stats. `npx gotmar dashboard` prints it again.\n"));
+  // First run in a real terminal: open the dashboard, like `gotmar login` opens its page.
+  // Not when an agent or CI runs init (no terminal), and never on a re-run.
+  if (!existing && reg.ok && process.stdout.isTTY && !process.env.CI && !("no-open" in flags)) {
+    openBrowser(privateUrl, endpoint.replace(/\/$/, ""));
+  }
 }

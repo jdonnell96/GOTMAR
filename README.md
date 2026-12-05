@@ -6,9 +6,11 @@ come later on Pro, which has a waitlist.
 
 **How it works for a user**
 
-0. Optional: `npx gotmar login` signs the CLI in, so `init` adds the app to their account.
 1. `npx gotmar init` writes `GOTMAR.md` (step-by-step instructions for their coding agent), points
-   `AGENTS.md`, `CLAUDE.md` and Cursor rules at it, and creates a site key and a private dashboard link.
+   `AGENTS.md`, `CLAUDE.md` and Cursor rules at it, creates a site key and a private dashboard link, and
+   opens that dashboard. Its setup checklist shows one step at a time; each finished step gets a green
+   check and a time. **Create free account** on the dashboard adds the site to an account in one go
+   (`npx gotmar login` before `init` does the same from the terminal).
 2. They tell their agent: *"Set up Gotmar by following GOTMAR.md."* The agent adds one line of tracking
    (`proxy.ts`), metadata, sitemap, robots.txt, llms.txt, structured data, an IndexNow key file and a blog.
 3. They click the links only they can: Google Search Console, then Bing Webmaster Tools.
@@ -66,9 +68,11 @@ the sign-in URL to `/sign-in` and sign-up to `/sign-up`. Without keys:
 How sites belong to accounts:
 - `gotmar init` after `gotmar login` registers the site under that account. Its dashboard is then
   `/d/<site key>`, which only the owner can open (anyone else gets the same 404 as a missing site).
-- A site set up before signing in keeps working through its private link `/d/<dashboard key>`. Open it
-  while signed in and click **Add to my account**. A site can belong to one account; the private link
-  keeps working after it's added.
+- A site set up before signing in keeps working through its private link `/d/<dashboard key>`. Signed
+  out, **Create free account** or **Sign in** there adds it to the account as soon as sign-in finishes
+  (the key travels in a signed, HttpOnly, 30-minute cookie, never in a URL). Signed in, the button is
+  **Add to my account**. A site can belong to one account; the private link keeps working after it's
+  added until the owner turns it off in Settings.
 - `/sites` lists the signed-in account's sites with visits for the last 7 days.
 
 Security notes: device codes and CLI tokens are stored only as SHA-256 hashes; a device code expires in

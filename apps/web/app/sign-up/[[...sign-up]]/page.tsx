@@ -12,7 +12,7 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
   if (authMode() !== "clerk") redirect(`/sign-in?redirect_url=${encodeURIComponent(back)}`);
   return (
     <main className="wrap auth-page">
-      <SignUp forceRedirectUrl={back} signInForceRedirectUrl={back} />
+      <SignUp forceRedirectUrl={back} signInForceRedirectUrl={back} signInUrl={`/sign-in?redirect_url=${encodeURIComponent(back)}`} />
     </main>
   );
 }

@@ -11,9 +11,10 @@ ${c.bold("gotmar")}: go-to-market for vibe-coded apps
   ${c.cyan("gotmar login")}
       Sign in to your Gotmar account, so init adds sites to it. ${c.dim("(also: logout, whoami)")}
 
-  ${c.cyan("gotmar init")} [--site https://your-domain.com] [--force]
+  ${c.cyan("gotmar init")} [--site https://your-domain.com] [--force] [--no-open]
       Write GOTMAR.md (instructions for your coding agent), point AGENTS.md,
       CLAUDE.md and Cursor rules at it, and create your site + dashboard keys.
+      The first run opens your dashboard, where each setup step turns green.
 
   ${c.cyan("gotmar audit")} <url> [--pages N] [--prompt | --json]
       SEO + AI-search audit of a live URL, as crawlers see it (no JavaScript).
