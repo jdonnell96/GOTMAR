@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ClerkProvider, UserButton } from "@clerk/nextjs";
+import { ClerkProvider } from "@clerk/nextjs";
+import { AuthControls } from "@/components/auth-controls";
 import { clerkConfigured } from "@/lib/auth";
 import "./globals.css";
 
@@ -20,10 +21,8 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  const clerk = clerkConfigured();
-  const page = (
-    <html lang="en">
-      <body>
+  const content = (
+    <>
         <div className="wrap">
           <nav className="nav">
             <Link href="/" className="logo">
@@ -38,7 +37,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Link href="/#pricing">Pricing</Link>
               <Link href="/docs">Docs</Link>
               <Link href="/sites">Your sites</Link>
-              {clerk ? <UserButton /> : null}
+              <AuthControls />
             </div>
           </nav>
         </div>
@@ -54,15 +53,20 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <span>Your visitors get no cookie and no ID from Gotmar. No IP addresses stored.</span>
           </div>
         </footer>
+    </>
+  );
+  return (
+    <html lang="en">
+      <body>
+        {/* Only with keys: without them Clerk would create a temporary "keyless" app on its servers. */}
+        {clerkConfigured() ? (
+          <ClerkProvider signInUrl="/sign-in" signUpUrl="/sign-up">
+            {content}
+          </ClerkProvider>
+        ) : (
+          content
+        )}
       </body>
     </html>
-  );
-  // Only with keys: without them Clerk would create a temporary "keyless" app on its servers.
-  return clerk ? (
-    <ClerkProvider signInUrl="/sign-in" signUpUrl="/sign-up">
-      {page}
-    </ClerkProvider>
-  ) : (
-    page
   );
 }
