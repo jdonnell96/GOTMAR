@@ -1,6 +1,6 @@
 {
   "name": "gotmar",
-  "version": "0.0.1",
+  "version": "0.1.1",
   "description": "Gotmar CLI: set up go-to-market for your app with one command and your coding agent.",
   "keywords": [
     "gotmar",
@@ -26,11 +26,11 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@gotmar/audit": "0.0.1"
+    "@gotmar/audit": "^0.1.1"
   },
-  "license": "UNLICENSED",
+  "license": "MIT",
   "engines": {
-    "node": ">=18.17"
+    "node": ">=20.19"
   },
   "publishConfig": {
     "access": "public"

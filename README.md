@@ -180,7 +180,7 @@ Copy `apps/web/.env.example` and fill it in. Deploy `apps/web` to Vercel (root d
 | **Audit SSRF guard** | `lib/guard.ts` checks the scheme, port and host, then checks every resolved IP inside the connection's own DNS lookup (undici `connect.lookup`), so DNS rebinding can't reach a private address. Redirects are followed by hand and re-checked. | — |
 | **Health** | `/api/health` returns 200 with the storage kind and which env vars are missing, or 503 if storage is down. Point uptime monitoring at it. | — |
 | **Legal** | `/privacy` and `/terms` are drafts that match what the code collects, with `[BRACKETS]` to fill in, and show a "draft" notice until `GOTMAR_LEGAL_REVIEWED=1`. Both pages and the sitemap are static: change their env vars, then redeploy. | A lawyer |
-| **npm** | `packages/*` have READMEs, `engines`, `publishConfig.access=public` and `prepublishOnly` builds. `@gotmar/next` was tested in a fresh Next.js 15 app with `middleware.ts` and `moduleResolution: "node"` (views, crawlers, clicks and scroll all arrive). Publish order: `@gotmar/audit`, `@gotmar/next`, then `gotmar`. | npm account, `@gotmar` scope, a license |
+| **npm** | `packages/*` have READMEs, `engines`, `publishConfig.access=public` and `prepublishOnly` builds. `@gotmar/next` was tested in a fresh Next.js 15 app with `middleware.ts` and `moduleResolution: "node"` (views, crawlers, clicks and scroll all arrive). Publish order: `@gotmar/audit`, `@gotmar/next`, then `gotmar`. | npm account, `@gotmar` scope (done) |
 
 ## What's real and what's stubbed
 
@@ -207,3 +207,9 @@ Not done yet (none of these block a free launch):
   reports them as page moves). There are no unique-visitor counts, by design (no identifiers).
 - **Privacy claims:** have a lawyer confirm before saying "no cookie banner needed".
 - **Frameworks:** Next.js App Router only. Vite/React SPAs (Lovable, Bolt) need a prerender story.
+
+## License
+
+The npm packages in `packages/` (`gotmar`, `@gotmar/next`, `@gotmar/audit`) are MIT licensed; see the
+`LICENSE` file in each package. Everything else in this repository, including the getgotmar.com app in
+`apps/web`, is proprietary: all rights reserved.

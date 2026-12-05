@@ -1,6 +1,6 @@
 {
   "name": "@gotmar/next",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Gotmar for Next.js: server-side visitor + AI-crawler tracking in one line, aggregate click maps with no cookies, plus sitemap, robots, llms.txt and IndexNow helpers.",
   "keywords": [
     "gotmar",
@@ -50,7 +50,7 @@
   "devDependencies": {
     "next": "^16.0.0"
   },
-  "license": "UNLICENSED",
+  "license": "MIT",
   "engines": {
     "node": ">=18.17"
   },

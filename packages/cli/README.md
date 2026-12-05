@@ -22,4 +22,4 @@ Docs: https://getgotmar.com/docs
 | `gotmar indexnow [--site <url>] [--dry-run]` | Submits your sitemap's URLs to IndexNow (Bing, Yandex and others). |
 | `gotmar dashboard` | Prints your dashboard links. |
 
-Requires Node 18.17 or newer. Gotmar never posts or submits anything on your behalf.
+Requires Node 20.19 or newer. Gotmar never posts or submits anything on your behalf.
