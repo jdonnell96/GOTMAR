@@ -2,50 +2,96 @@
  * Collector abuse limits, per site key (hits come from the customer's server, so the IP is theirs,
  * not a visitor's: per-site is the right axis).
  *
- * In memory, per server instance. On serverless each warm instance has its own budget, so the real
- * ceiling is a multiple of these numbers; good enough to stop a runaway loop or a flood from one key.
- * For a hard global cap, count in the database (see README, "Collector limits").
+ * - Per-minute rate: a token bucket in memory, per server instance. It stops a runaway loop or a
+ *   burst from one key; on serverless each warm instance has its own bucket.
+ * - Daily cap: global. Each instance counts locally and adds its count to the database's shared
+ *   per-day total (gotmar_usage) every SYNC_EVERY hits or SYNC_MS, so all instances together stop
+ *   close to the cap (overshoot is at most one unsynced batch per instance).
  */
 
 const PER_MINUTE = Number(process.env.GOTMAR_RATE_PER_MIN ?? 1200);
 const PER_DAY = Number(process.env.GOTMAR_DAILY_CAP ?? 200_000);
 const MAX_TRACKED = 50_000;
+const SYNC_EVERY = 100;
+const SYNC_MS = 15_000;
 
 interface Bucket {
   tokens: number;
   at: number;
+}
+
+interface Usage {
   day: string;
-  dayCount: number;
+  /** The shared total for the day, as of the last sync (includes this instance's synced hits). */
+  synced: number;
+  /** Hits taken here since the last sync. */
+  pending: number;
+  /** When the last sync started; 0 = never this day, so the first hit syncs at once. */
+  syncedAt: number;
+  syncing: boolean;
 }
 
 const buckets = new Map<string, Bucket>();
+const usage = new Map<string, Usage>();
 
 export type LimitResult = "ok" | "rate" | "cap";
 
+/** Bounded map insert: drops the oldest entry (Maps keep insertion order). */
+function remember<V>(map: Map<string, V>, key: string, value: V): V {
+  if (!map.has(key) && map.size >= MAX_TRACKED) {
+    const first = map.keys().next().value;
+    if (first !== undefined) map.delete(first);
+  }
+  map.set(key, value);
+  return value;
+}
+
+function usageFor(siteKey: string, day: string): Usage {
+  const u = usage.get(siteKey);
+  if (u && u.day === day) return u;
+  return remember(usage, siteKey, { day, synced: 0, pending: 0, syncedAt: 0, syncing: false });
+}
+
 export function takeHit(siteKey: string, now = Date.now()): LimitResult {
   const day = new Date(now).toISOString().slice(0, 10);
-  let b = buckets.get(siteKey);
-  if (!b) {
-    if (buckets.size >= MAX_TRACKED) {
-      // Drop the oldest entry (Map keeps insertion order).
-      const first = buckets.keys().next().value;
-      if (first !== undefined) buckets.delete(first);
-    }
-    b = { tokens: PER_MINUTE, at: now, day, dayCount: 0 };
-    buckets.set(siteKey, b);
-  }
+  const u = usageFor(siteKey, day);
+  if (u.synced + u.pending >= PER_DAY) return "cap";
+
+  const b = buckets.get(siteKey) ?? remember(buckets, siteKey, { tokens: PER_MINUTE, at: now });
   // Token bucket: refills PER_MINUTE tokens per minute, bursts up to PER_MINUTE.
   b.tokens = Math.min(PER_MINUTE, b.tokens + ((now - b.at) / 60_000) * PER_MINUTE);
   b.at = now;
-  if (b.day !== day) {
-    b.day = day;
-    b.dayCount = 0;
-  }
-  if (b.dayCount >= PER_DAY) return "cap";
   if (b.tokens < 1) return "rate";
   b.tokens -= 1;
-  b.dayCount += 1;
+  u.pending += 1;
   return "ok";
+}
+
+/**
+ * Adds this instance's unsynced hits to the shared daily total when a batch is due. Call after the
+ * response is sent. `add` returns the new shared total. On failure the hits stay pending and are
+ * retried with the next batch; the cap then falls back to this instance's own count.
+ */
+export async function syncUsage(
+  siteKey: string,
+  add: (siteKey: string, day: string, n: number) => Promise<number>,
+  now = Date.now(),
+): Promise<void> {
+  const u = usage.get(siteKey);
+  if (!u || u.syncing || u.pending === 0) return;
+  if (u.syncedAt !== 0 && u.pending < SYNC_EVERY && now - u.syncedAt < SYNC_MS) return;
+  const n = u.pending;
+  u.pending = 0;
+  u.syncing = true;
+  u.syncedAt = now;
+  try {
+    const total = await add(siteKey, u.day, n);
+    u.synced = Math.max(u.synced + n, total);
+  } catch {
+    u.pending += n;
+  } finally {
+    u.syncing = false;
+  }
 }
 
 /** Known/unknown site keys, cached so the collector doesn't hit storage for every request. */
@@ -57,15 +103,11 @@ export async function isKnownSite(siteKey: string, lookup: (k: string) => Promis
   const c = known.get(siteKey);
   if (c && now - c.at < (c.exists ? KNOWN_TTL : UNKNOWN_TTL)) return c.exists;
   const exists = await lookup(siteKey);
-  if (known.size >= MAX_TRACKED) {
-    const first = known.keys().next().value;
-    if (first !== undefined) known.delete(first);
-  }
-  known.set(siteKey, { exists, at: now });
+  remember(known, siteKey, { exists, at: now });
   return exists;
 }
 
 /** After `gotmar init` registers a site, let its first hit through immediately. */
 export function markKnown(siteKey: string): void {
-  known.set(siteKey, { exists: true, at: Date.now() });
+  remember(known, siteKey, { exists: true, at: Date.now() });
 }

@@ -30,6 +30,8 @@ export interface Backend {
   appendHit(siteKey: string, hit: { ts: number }): Promise<void>;
   readHits<H>(siteKey: string, sinceTs: number): Promise<H[]>;
   pruneHits(beforeTs: number): Promise<number>;
+  /** Adds n to a site's hit count for one UTC day (YYYY-MM-DD) and returns the new total, across all servers. */
+  addUsage(siteKey: string, day: string, n: number): Promise<number>;
   /** Small JSON documents (CLI tokens, device codes, waitlist). */
   readDoc<T>(name: string, fallback: T): Promise<T>;
   /** Atomic read-modify-write of a document. */
@@ -61,12 +63,23 @@ const SCHEMA = [
      value jsonb not null,
      updated_at timestamptz not null default now()
    )`,
+  // Daily hit counts per site, shared by every server instance for the collector's daily cap.
+  `create table if not exists gotmar_usage (
+     site_key text not null,
+     day text not null,
+     count bigint not null default 0,
+     primary key (site_key, day)
+   )`,
   // Row-level security with no policies: hosts like Supabase expose the public schema over a REST API,
   // and this shuts that out. The app's own connection (the table owner) is not affected.
   `alter table gotmar_sites enable row level security`,
   `alter table gotmar_hits enable row level security`,
   `alter table gotmar_docs enable row level security`,
+  `alter table gotmar_usage enable row level security`,
 ];
+
+/** The UTC day of a timestamp, as gotmar_usage stores it. */
+const dayOf = (ts: number) => new Date(ts).toISOString().slice(0, 10);
 
 type Sql = postgresType.Sql;
 const g = globalThis as unknown as { __gotmarSql?: Sql; __gotmarSchema?: Promise<void> };
@@ -163,7 +176,16 @@ const pg: Backend = {
   async pruneHits(beforeTs) {
     const sql = await ready();
     const res = await sql`delete from gotmar_hits where ts < ${beforeTs}`;
+    await sql`delete from gotmar_usage where day < ${dayOf(beforeTs)}`;
     return res.count;
+  },
+  async addUsage(siteKey, day, n) {
+    const sql = await ready();
+    const rows = await sql`
+      insert into gotmar_usage (site_key, day, count) values (${siteKey}, ${day}, ${n})
+      on conflict (site_key, day) do update set count = gotmar_usage.count + excluded.count
+      returning count`;
+    return Number(rows[0].count);
   },
   async readDoc(name, fallback) {
     const sql = await ready();
@@ -298,6 +320,13 @@ const files: Backend = {
       if (keep.length !== lines.length) await fs.writeFile(file, keep.map((l) => l + "\n").join(""));
     }
     return removed;
+  },
+  addUsage(siteKey, day, n) {
+    return files.updateDoc<Record<string, number>, number>("usage", {}, (doc) => {
+      const key = `${siteKey}:${day}`;
+      doc[key] = (doc[key] ?? 0) + n;
+      return doc[key];
+    });
   },
   readDoc(name, fallback) {
     return readJson(docFile(name), fallback);

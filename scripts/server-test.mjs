@@ -83,6 +83,14 @@ async function storageSuite(label) {
     assert.equal((await store.readHits(siteKey, 0)).length, 2);
   });
 
+  await check(`${label}: daily usage adds up across concurrent writers`, async () => {
+    const { backend } = require("./db.js");
+    const day = label === "files" ? "2026-01-01" : "2026-01-02";
+    const totals = await Promise.all(Array.from({ length: 10 }, () => backend().addUsage(siteKey, day, 7)));
+    assert.equal(Math.max(...totals), 70);
+    assert.equal(await backend().addUsage(siteKey, day, 1), 71);
+  });
+
   await check(`${label}: waitlist keeps one entry per email under concurrent joins`, async () => {
     const tag = Math.random().toString(16).slice(2, 8);
     await Promise.all(Array.from({ length: 15 }, (_, i) => store.joinWaitlist({ email: `p${i}-${tag}@example.test`, from: "pro" })));
@@ -112,9 +120,9 @@ await storageSuite("postgres");
 await check("postgres: tables match db/schema.sql", async () => {
   const sql = readFileSync(join(web, "db", "schema.sql"), "utf8");
   const tables = (await pgdb.query("select table_name from information_schema.tables where table_name like 'gotmar_%' order by 1")).rows.map((r) => r.table_name);
-  assert.deepEqual(tables, ["gotmar_docs", "gotmar_hits", "gotmar_sites"]);
+  assert.deepEqual(tables, ["gotmar_docs", "gotmar_hits", "gotmar_sites", "gotmar_usage"]);
   const rls = (await pgdb.query("select relname from pg_class where relname like 'gotmar_%' and relkind = 'r' and relrowsecurity order by 1")).rows.map((r) => r.relname);
-  assert.deepEqual(rls, ["gotmar_docs", "gotmar_hits", "gotmar_sites"], "row-level security on every table");
+  assert.deepEqual(rls, ["gotmar_docs", "gotmar_hits", "gotmar_sites", "gotmar_usage"], "row-level security on every table");
   const dbTs = readFileSync(join(web, "lib", "db.ts"), "utf8");
   const norm = (s) => s.replace(/\s+/g, " ").trim();
   const fromTs = [...dbTs.slice(dbTs.indexOf("const SCHEMA = ["), dbTs.indexOf("];", dbTs.indexOf("const SCHEMA = ["))).matchAll(/`([^`]*)`/g)].map((m) => norm(m[1]));
@@ -166,6 +174,39 @@ await check("per-site token bucket refills over time; other sites are unaffected
   assert.equal(limits.takeHit("gm_flood", t0), "rate");
   assert.equal(limits.takeHit("gm_quiet", t0), "ok");
   assert.equal(limits.takeHit("gm_flood", t0 + 30_000), "ok", "half a minute refills half the bucket");
+});
+await check("daily cap is shared: other instances' hits count, batches sync, failures retry", async () => {
+  const t = 5_000_000;
+  const calls = [];
+  // Another instance already took all but one of today's hits.
+  const add = async (k, day, n) => (calls.push(n), 199_999 + n);
+  assert.equal(limits.takeHit("gm_shared", t), "ok");
+  await limits.syncUsage("gm_shared", add, t);
+  assert.deepEqual(calls, [1], "the first hit of the day syncs at once");
+  assert.equal(limits.takeHit("gm_shared", t + 1), "cap");
+
+  const batch = [];
+  const count = async (k, day, n) => (batch.push(n), 0);
+  limits.takeHit("gm_batch", t);
+  await limits.syncUsage("gm_batch", count, t);
+  for (let i = 0; i < 5; i++) limits.takeHit("gm_batch", t + 1000);
+  await limits.syncUsage("gm_batch", count, t + 1000);
+  assert.deepEqual(batch, [1], "a small batch waits");
+  await limits.syncUsage("gm_batch", count, t + 16_000);
+  assert.deepEqual(batch, [1, 5], "and syncs after 15 seconds");
+
+  let fail = true;
+  const flaky = async (k, day, n) => {
+    if (fail) throw new Error("db down");
+    batch.push(n);
+    return n;
+  };
+  limits.takeHit("gm_flaky", t);
+  await limits.syncUsage("gm_flaky", flaky, t);
+  limits.takeHit("gm_flaky", t + 20_000);
+  fail = false;
+  await limits.syncUsage("gm_flaky", flaky, t + 20_000);
+  assert.equal(batch.at(-1), 2, "hits from a failed sync are kept for the next one");
 });
 await check("unknown site keys are looked up once and cached", async () => {
   let lookups = 0;

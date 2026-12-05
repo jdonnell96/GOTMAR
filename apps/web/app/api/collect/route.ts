@@ -1,4 +1,6 @@
-import { isKnownSite, takeHit } from "@/lib/limits";
+import { after } from "next/server";
+import { backend } from "@/lib/db";
+import { isKnownSite, syncUsage, takeHit } from "@/lib/limits";
 import { appendHit, getSite, SITE_KEY_RE, type StoredHit } from "@/lib/store";
 
 // Hits come server-to-server from @gotmar/next. Rebuild every field instead of trusting

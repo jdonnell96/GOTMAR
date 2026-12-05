@@ -28,8 +28,17 @@ create table if not exists gotmar_docs (
      updated_at timestamptz not null default now()
    );
 
+-- Daily hit counts per site, shared by every server instance for the collector's daily cap.
+create table if not exists gotmar_usage (
+     site_key text not null,
+     day text not null,
+     count bigint not null default 0,
+     primary key (site_key, day)
+   );
+
 -- Row-level security with no policies: hosts like Supabase expose the public schema over a REST API,
 -- and this shuts that out. The app's own connection (the table owner) is not affected.
 alter table gotmar_sites enable row level security;
 alter table gotmar_hits enable row level security;
 alter table gotmar_docs enable row level security;
+alter table gotmar_usage enable row level security;
