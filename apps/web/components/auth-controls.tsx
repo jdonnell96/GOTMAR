@@ -31,7 +31,10 @@ export function AuthControls() {
         </SignUpButton>
       </Show>
       <Show when="signed-in">
-        <UserButton />
+        {/* The account menu shows the person's name and email: never sent to Gotmar. */}
+        <span data-gotmar-ignore>
+          <UserButton />
+        </span>
       </Show>
     </Suspense>
   );

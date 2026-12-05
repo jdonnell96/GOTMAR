@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ClerkProvider } from "@clerk/nextjs";
+import { GotmarScript } from "@gotmar/next/script";
 import { AuthControls } from "@/components/auth-controls";
 import { clerkConfigured } from "@/lib/auth";
 import "./globals.css";
@@ -32,7 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               gotmar
             </Link>
             <div className="nav-links">
-              <Link href="/audit">Free audit</Link>
+              <Link href="/audit" data-gotmar="nav-audit">Free audit</Link>
               <Link href="/#how">How it works</Link>
               <Link href="/#pricing">Pricing</Link>
               <Link href="/docs">Docs</Link>
@@ -66,6 +67,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         ) : (
           content
         )}
+        {/* Gotmar counts its own clicks and scroll depth (aggregate only; ignored pages are dropped). */}
+        <GotmarScript />
       </body>
     </html>
   );

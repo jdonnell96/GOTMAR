@@ -1,0 +1,28 @@
+{
+  "siteKey": "gm_c3f917d870ec1fc695fc5cbca8fba6",
+  "indexNowKey": "07a7dd9bc33d41395b51402ef8241d8d",
+  "endpoint": "https://gotmar-rho.vercel.app",
+  "siteUrl": "https://gotmar-rho.vercel.app",
+  "profile": {
+    "oneLiner": "One command sets up indexing, analytics, SEO and AI search for vibe-coded apps; your coding agent does the work.",
+    "category": "go-to-market tool",
+    "audience": "people who build apps with AI coding agents",
+    "keywords": [
+      "get my app indexed by Google",
+      "show up in ChatGPT search",
+      "SEO for vibe-coded apps",
+      "analytics without cookies",
+      "llms.txt",
+      "track AI crawlers",
+      "SEO audit for Next.js app"
+    ],
+    "questions": [
+      "How do I get my new app on Google?",
+      "How do I get my app recommended by ChatGPT, Claude or Perplexity?",
+      "How do I know if anyone visits my app?",
+      "Which AI crawlers are reading my site?",
+      "What does my site look like to AI crawlers that don't run JavaScript?",
+      "Do I need a cookie banner for this tracking?"
+    ]
+  }
+}

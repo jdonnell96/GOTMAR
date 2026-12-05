@@ -54,6 +54,58 @@ check("click labels are scrubbed of emails and long numbers before they leave th
   assert.equal(cleanLabel("x".repeat(80)).length, 40);
 });
 
+{
+  // Outside a Next.js app, Node's ESM loader needs the file name for next/server (Next's bundler doesn't).
+  const { register } = await import("node:module");
+  register(
+    "data:text/javascript," +
+      encodeURIComponent("export async function resolve(s, c, next) { return next(s === 'next/server' ? 'next/server.js' : s, c); }"),
+    import.meta.url,
+  );
+  const { buildHit, handleRelay } = await import("../packages/next/dist/track.js");
+  const opts = { siteKey: "gm_" + "0".repeat(30), endpoint: "http://collector.test", ignore: ["/d/", /^\/secret/] };
+  const page = (path, referer) =>
+    new Request(`https://app.test${path}`, { headers: { host: "app.test", "user-agent": "Mozilla/5.0 Chrome/130", "sec-fetch-dest": "document", ...(referer ? { referer } : {}) } });
+  const views = {
+    dashboard: buildHit(page("/d/gmd_abc"), opts),
+    regex: buildHit(page("/secret-plan"), opts),
+    fromIgnored: buildHit(page("/pricing", "https://app.test/d/gmd_abc"), opts),
+    fromDocs: buildHit(page("/pricing", "https://app.test/docs"), opts),
+  };
+  const sent = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => (sent.push(JSON.parse(init.body)), new Response(null, { status: 204 }));
+  const relay = (body) =>
+    handleRelay(
+      new Request("https://app.test/_gotmar", {
+        method: "POST",
+        headers: { host: "app.test", origin: "https://app.test", "user-agent": "Mozilla/5.0 Chrome/130" },
+        body: JSON.stringify(body),
+      }),
+      opts,
+    );
+  let droppedOnIgnored;
+  try {
+    await relay({ t: "click", p: "/d/gmd_abc", tag: "a", label: "Settings" });
+    await relay({ t: "scroll", p: "/d/gmd_abc?tab=traffic", d: 50 });
+    droppedOnIgnored = sent.length === 0;
+    await relay({ t: "nav", p: "/docs", from: "/d/gmd_abc", to: "/docs" });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  check("ignored paths are never sent: not as the page, the previous page, or in click reports", () => {
+    assert.equal(views.dashboard, null);
+    assert.equal(views.regex, null);
+    assert.equal(views.fromIgnored.path, "/pricing");
+    assert.equal(views.fromIgnored.from, undefined, "an ignored previous page is dropped");
+    assert.equal(views.fromDocs.from, "/docs");
+    assert.ok(droppedOnIgnored, "clicks and scrolls on ignored pages are dropped");
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].from, undefined, "an ignored path in from is blanked");
+    assert.equal(sent[0].to, "/docs");
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Fixture sites: a healthy "production" and a regressed "preview", served locally.
 console.log("\nCrawl + CI guard (local fixture sites)");

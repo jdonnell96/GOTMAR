@@ -77,7 +77,7 @@ export default function Home() {
 
         <form className="audit-form" action="/audit" method="get">
           <input name="url" type="text" placeholder="yourapp.com" aria-label="Your site's URL" required />
-          <button className="btn btn-primary" type="submit">
+          <button className="btn btn-primary" type="submit" data-gotmar="hero-audit">
             See what ChatGPT sees
           </button>
         </form>
@@ -180,7 +180,7 @@ export default function Home() {
               <li>Weekly SEO + AI-search audit</li>
               <li>Monday note by email</li>
             </ul>
-            <a className="btn btn-primary" href="#top">
+            <a className="btn btn-primary" href="#top" data-gotmar="pricing-free">
               Start free: npx gotmar init
             </a>
           </div>
@@ -198,7 +198,7 @@ export default function Home() {
               <li>Weekly &ldquo;do AI assistants recommend you?&rdquo; check</li>
               <li>Visitor journeys and funnels, with consent</li>
             </ul>
-            <Link className="btn" href="/pro?from=pricing">
+            <Link className="btn" href="/pro?from=pricing" data-gotmar="pricing-pro">
               Join the waitlist
             </Link>
           </div>
@@ -214,7 +214,7 @@ export default function Home() {
               <li>One Monday note across all of them</li>
               <li>For people who ship a lot of apps</li>
             </ul>
-            <Link className="btn" href="/pro?from=pricing">
+            <Link className="btn" href="/pro?from=pricing" data-gotmar="pricing-studio">
               Join the waitlist
             </Link>
           </div>

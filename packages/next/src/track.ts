@@ -91,9 +91,7 @@ export function buildHit(request: NextRequest | Request, opts: GotmarOptions): H
   if (url.searchParams.has("gotmar_view")) return null; // the owner looking at their click map
   if (path === RELAY_PATH) return null;
   if (path.startsWith("/_next/") || path.startsWith("/__nextjs")) return null;
-  for (const rule of opts.ignore ?? []) {
-    if (typeof rule === "string" ? path.startsWith(rule) : rule.test(path)) return null;
-  }
+  if (isIgnored(path, opts)) return null;
 
   const ua = headers.get("user-agent");
   const bot = classifyBot(ua);
@@ -123,7 +121,8 @@ export function buildHit(request: NextRequest | Request, opts: GotmarOptions): H
     try {
       const r = new URL(referer);
       ref = r.host;
-      if (r.host === host && r.pathname !== path) from = r.pathname.slice(0, 512);
+      // An ignored page (e.g. a private link) is never sent, not even as the page someone came from.
+      if (r.host === host && r.pathname !== path && !isIgnored(r.pathname, opts)) from = r.pathname.slice(0, 512);
     } catch {}
   }
   const utmSource = url.searchParams.get("utm_source") ?? url.searchParams.get("ref");
@@ -205,6 +204,12 @@ export async function handleRelay(request: NextRequest | Request, opts: GotmarOp
   }
   const t = b.t;
   if (t !== "click" && t !== "nav" && t !== "scroll") return new Response(null, { status: 400 });
+  // Clicks and scrolls on ignored pages are dropped; ignored paths in from/to are blanked.
+  const keep = (v: unknown, max: number) => {
+    const p = str(v, max);
+    return p && !isIgnored(p.split(/[?#]/)[0], opts) ? p : undefined;
+  };
+  if (typeof b.p === "string" && isIgnored(b.p.split(/[?#]/)[0], opts)) return new Response(null, { status: 204, headers: noStore });
   const hit: UiHit = {
     v: 1,
     k: opts.siteKey,
@@ -212,9 +217,9 @@ export async function handleRelay(request: NextRequest | Request, opts: GotmarOp
     kind: "ui",
     host,
     t,
-    p: str(b.p, 512),
-    from: str(b.from, 512),
-    to: str(b.to, 512),
+    p: keep(b.p, 512),
+    from: keep(b.from, 512),
+    to: keep(b.to, 512),
     tag: str(b.tag, 10),
     label: str(b.label, 40),
     dest: str(b.dest, 255),
@@ -226,6 +231,14 @@ export async function handleRelay(request: NextRequest | Request, opts: GotmarOp
   if (event && typeof event.waitUntil === "function") event.waitUntil(p);
   else await p;
   return new Response(null, { status: 204, headers: noStore });
+}
+
+/** True for paths the owner asked not to track (`ignore`: prefix strings or regexes). */
+function isIgnored(path: string, opts: GotmarOptions): boolean {
+  for (const rule of opts.ignore ?? []) {
+    if (typeof rule === "string" ? path.startsWith(rule) : rule.test(path)) return true;
+  }
+  return false;
 }
 
 /** Count a request without changing the response. Use this inside your own proxy/middleware. */

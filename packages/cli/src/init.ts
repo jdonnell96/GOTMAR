@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { dirname, join, resolve } from "node:path";
 import {
   DEFAULT_ENDPOINT,
   appendEnvValue,
@@ -125,6 +126,21 @@ async function register(
   }
 }
 
+/**
+ * Is .env.local kept out of git? Ask git (it knows every .gitignore up to the repo root); outside a
+ * repo, look for a matching rule in this folder's and its parents' .gitignore files.
+ */
+function envLocalIgnored(dir: string): boolean {
+  const git = spawnSync("git", ["check-ignore", "-q", ".env.local"], { cwd: dir, stdio: "ignore" });
+  if (git.status === 0) return true;
+  if (git.status === 1) return false;
+  for (let d = dir; ; d = dirname(d)) {
+    const file = join(d, ".gitignore");
+    if (existsSync(file) && /^\s*\/?\.env(\*|\.\*|\*\.local|\.local)\s*$/m.test(readFileSync(file, "utf8"))) return true;
+    if (dirname(d) === d) return false;
+  }
+}
+
 export async function init(flags: Record<string, string | boolean>): Promise<void> {
   const dir = resolve(typeof flags.dir === "string" ? flags.dir : process.cwd());
   const pkg = readJson<PackageJson>(join(dir, "package.json"));
@@ -216,8 +232,7 @@ export async function init(flags: Record<string, string | boolean>): Promise<voi
   const copilot = appendPointer(join(dir, ".github", "copilot-instructions.md"), pointer, false);
   console.log(`  Agents:     AGENTS.md ${agents}, CLAUDE.md ${claude}, Cursor ${cursor}, Copilot ${copilot}`);
 
-  const gitignore = existsSync(join(dir, ".gitignore")) ? readFileSync(join(dir, ".gitignore"), "utf8") : "";
-  if (!/\.env\*?\.local|\.env\*/.test(gitignore)) {
+  if (!envLocalIgnored(dir)) {
     console.log(c.yellow("! .gitignore does not ignore .env.local. Add `.env*.local` so the dashboard key stays private."));
   }
 
