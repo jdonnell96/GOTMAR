@@ -38,7 +38,7 @@ const BOTS: Array<[RegExp, string, BotType]> = [
   [/Baiduspider/i, "Baiduspider", "search"],
   [/AhrefsBot|SemrushBot|MJ12bot|DotBot|rogerbot|Screaming Frog/i, "SEO tool", "seo-tool"],
   [/facebookexternalhit|Twitterbot|LinkedInBot|Slackbot|Discordbot|TelegramBot|WhatsApp|redditbot|Embedly/i, "Link preview", "social"],
-  [/GotmarAudit/i, "Gotmar audit", "other"],
+  [/GotmarAudit|GotmarBot/i, "Gotmar audit", "other"],
   [/bot\b|crawler|spider|crawling|headless|python-requests|curl\/|wget|httpclient|axios|node-fetch|undici|go-http-client/i, "Other bot", "other"],
 ];
 
@@ -113,7 +113,9 @@ export function classifySource(referrerHost: string | null, utmSource: string | 
   }
   if (!referrerHost) return null;
   const host = referrerHost.toLowerCase().replace(/^www\./, "");
-  if (host === ownHost.toLowerCase().replace(/^www\./, "")) return null; // internal navigation
+  const own = ownHost.toLowerCase().replace(/:\d+$/, "").replace(/^www\./, "");
+  // Internal navigation, including the site's own subdomains (a sign-in page on accounts.example.com).
+  if (host === own || host.endsWith(`.${own}`) || own.endsWith(`.${host}`)) return null;
   for (const [re, name, type] of SOURCES) if (re.test(host)) return { name, type };
   return { name: host, type: "referral" };
 }

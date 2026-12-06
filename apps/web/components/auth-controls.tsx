@@ -19,14 +19,14 @@ export function AuthControls() {
     // <Show> reads the request, so it renders inside Suspense.
     <Suspense>
       <Show when="signed-out">
-        <SignInButton>
+        <SignInButton forceRedirectUrl="/sites" signUpForceRedirectUrl="/sites">
           <button type="button" className="nav-btn">
             Sign in
           </button>
         </SignInButton>
-        <SignUpButton>
+        <SignUpButton forceRedirectUrl="/sites" signInForceRedirectUrl="/sites">
           <button type="button" className="nav-btn nav-cta">
-            Sign up
+            Start free
           </button>
         </SignUpButton>
       </Show>

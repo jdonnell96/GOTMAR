@@ -55,6 +55,23 @@ function AccountBanner({
   }
   if (!viewerId) {
     if (authMode() === "off") return null;
+    // Already in an account: offering "Create free account" here would only end in a refusal.
+    if (ownerId) {
+      return (
+        <form className="callout spread" style={box} action="/api/sites/claim" method="post">
+          <input type="hidden" name="key" value={dashKey} />
+          <span>
+            <strong>This site is saved to a Gotmar account.</strong> You&rsquo;re viewing it through its private link. If the account is
+            yours, sign in to manage it.
+          </span>
+          <span className="claim-actions">
+            <button className="btn btn-small" type="submit" name="mode" value="sign-in">
+              Sign in
+            </button>
+          </span>
+        </form>
+      );
+    }
     return (
       <form className="callout spread" style={box} action="/api/sites/claim" method="post">
         <input type="hidden" name="key" value={dashKey} />
@@ -192,7 +209,7 @@ export default async function Overview({
 
       <SetupChecklist setup={setup} dashKey={key} address={address} />
 
-      <StatusStrip milestones={computeMilestones(hits, site.lastAudit, base)} showNext={!setup.current} />
+      <StatusStrip milestones={computeMilestones(hits, site.lastAudit, base)} showNext={!setup.current} quiet={!!setup.current} />
 
       <StatCards stats={stats} />
 

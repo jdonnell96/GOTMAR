@@ -166,7 +166,7 @@ export default async function Health({ params, searchParams }: { params: Promise
             </ul>
           </div>
         ) : null}
-        {audit ? <AuditReportView report={audit} compact /> : <p className="muted">No audit yet. Free, and it runs automatically every week once scheduled jobs are live.</p>}
+        {audit ? <AuditReportView report={audit} compact /> : <p className="muted">No audit yet. Run one now; after that Gotmar re-checks your site every week and the Monday note says what changed.</p>}
       </div>
     </main>
   );

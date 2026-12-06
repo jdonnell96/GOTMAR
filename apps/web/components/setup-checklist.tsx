@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { runSiteAudit, sendToBing } from "@/app/d/[key]/actions";
+import { confirmGoogle, runSiteAudit, sendToBing } from "@/app/d/[key]/actions";
 import { CopyButton } from "@/components/copy-button";
 import { LiveRefresh, LocalTime } from "@/components/live";
 import { StateIcon } from "@/components/status-strip";
@@ -113,6 +113,14 @@ export function SetupChecklist({ setup, dashKey, address }: { setup: Setup; dash
                         </a>
                       ) : null}
                       <RunForm step={step} dashKey={dashKey} address={address} />
+                      {step.confirm ? (
+                        <form action={confirmGoogle}>
+                          <input type="hidden" name="key" value={dashKey} />
+                          <button className="linklike" type="submit">
+                            {step.confirm.label}
+                          </button>
+                        </form>
+                      ) : null}
                     </div>
                     {step.waiting ? (
                       <p className="setup-waiting" role="status">

@@ -5,6 +5,8 @@
 import { createHash } from "node:crypto";
 import type { AuditReport } from "@gotmar/audit";
 import { backend } from "./db";
+import { cleanHit } from "./hit-clean";
+import { siteLabel } from "./site-name";
 import type { IndexNowResult } from "./indexnow";
 
 export const SITE_KEY_RE = /^gm_[a-f0-9]{30}$/;
@@ -14,7 +16,10 @@ export const HIT_RETENTION_DAYS = 90;
 export interface Site {
   siteKey: string;
   dashboardKeyHash: string;
+  /** As registered by gotmar init (the package.json name) until the owner names it. Readers get siteLabel(). */
   name: string;
+  /** The owner typed the name in Settings: show it exactly as written. */
+  nameSet?: boolean;
   createdAt: string;
   plan: "free" | "pro";
   /**
@@ -37,6 +42,8 @@ export interface Site {
   firstHitAt?: string;
   /** The last IndexNow submission from the dashboard (pages sent to Bing), or why it failed. */
   indexNow?: IndexNowResult;
+  /** The owner said the site is verified with Google some way Gotmar can't see (DNS, Analytics). */
+  googleConfirmedAt?: string;
   /** When Gotmar started its automatic first audit and Bing submission (ISO). Runs once. */
   autoSetupAt?: string;
   /** Weekly job bookkeeping (ISO timestamps). */
@@ -214,22 +221,28 @@ export async function registerSite(
   return updated?.result ?? "conflict";
 }
 
+/** Every reader gets the site under its display name (the brand or domain, not "@acme/web"). */
+function shown<T extends Site | null>(site: T): T {
+  if (site) site.name = siteLabel(site);
+  return site;
+}
+
 export async function getSite(siteKey: string): Promise<Site | null> {
   if (!SITE_KEY_RE.test(siteKey)) return null;
-  return backend().getSite<Site>(siteKey);
+  return shown(await backend().getSite<Site>(siteKey));
 }
 
 export async function listSitesByOwner(ownerId: string): Promise<Site[]> {
-  return backend().listSitesByOwner<Site>(ownerId);
+  return (await backend().listSitesByOwner<Site>(ownerId)).map(shown);
 }
 
 export async function listAllSites(): Promise<Site[]> {
-  return backend().listSites<Site>();
+  return (await backend().listSites<Site>()).map(shown);
 }
 
 export async function getSiteByDashboardKey(dashboardKey: string): Promise<Site | null> {
   if (!DASHBOARD_KEY_RE.test(dashboardKey)) return null;
-  return backend().getSiteByDashboardHash<Site>(hashKey(dashboardKey));
+  return shown(await backend().getSiteByDashboardHash<Site>(hashKey(dashboardKey)));
 }
 
 /** Adds a site opened by its private link to the viewer's account. */
@@ -265,11 +278,12 @@ export async function saveLastAudit(siteKey: string, report: AuditReport): Promi
 // ---------------------------------------------------------------- Hits
 
 export async function appendHit(siteKey: string, hit: StoredHit): Promise<void> {
-  await backend().appendHit(siteKey, hit);
+  await backend().appendHit(siteKey, cleanHit(hit));
 }
 
+/** Cleaned on the way out too, so hits stored before the filter existed don't count as visits. */
 export async function readHits(siteKey: string, sinceTs: number): Promise<StoredHit[]> {
-  return backend().readHits<StoredHit>(siteKey, sinceTs);
+  return (await backend().readHits<StoredHit>(siteKey, sinceTs)).map(cleanHit);
 }
 
 export async function pruneOldHits(now = Date.now()): Promise<number> {

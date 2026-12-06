@@ -58,6 +58,7 @@ export default function Docs() {
       <ul>
         <li>Server-side visit and crawler counting: one line in proxy.ts or middleware.ts.</li>
         <li>An optional tiny script for clicks, scroll depth and page-to-page flow. No cookies.</li>
+        <li>A social preview image, so shared links look right.</li>
         <li>Title, description, canonical and social preview tags in the root layout.</li>
         <li>sitemap.xml, robots.txt (allowing AI search crawlers) and llms.txt.</li>
         <li>Structured data (JSON-LD) for the homepage.</li>
@@ -105,7 +106,7 @@ export default function Docs() {
 
       <h2 id="monday">The Monday note</h2>
       <p>
-        Once a week, sites in an account get an email: visits and where they came from, what changed in the audit, and one next step.
+        Every Monday, sites in an account get an email: visits and where they came from, what changed in the weekly audit, and one next step.
         Turn it off in the dashboard&rsquo;s Settings or with the link in any email.
       </p>
 

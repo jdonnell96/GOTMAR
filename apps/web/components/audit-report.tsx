@@ -5,6 +5,36 @@ export function gradeClass(score: number): string {
   return score >= 75 ? "grade-good" : score >= 50 ? "grade-ok" : "grade-bad";
 }
 
+/** What a crawler that doesn't run JavaScript got from the page: the raw material for search and AI answers. */
+export function CrawlerView({ report }: { report: AuditReport }) {
+  const f = report.facts;
+  if (!f) return null;
+  const rows: Array<[string, React.ReactNode, boolean]> = [
+    ["Title", f.title ?? "None", !!f.title],
+    ["Description", f.description ?? "None", !!f.description],
+    ["Main heading", f.h1[0] ?? "None", f.h1.length > 0],
+    ["Words of text", f.wordCount.toLocaleString("en-US"), f.wordCount >= 150],
+    ["Structured data", f.jsonLdTypes.length ? f.jsonLdTypes.join(", ") : "None", f.jsonLdTypes.length > 0],
+    ["Link preview image", f.ogImage ? "Found" : "None", !!f.ogImage],
+    ["llms.txt", f.llmsTxt.found ? "Found" : "None", f.llmsTxt.found],
+    ["Sitemap", f.sitemap.found ? `${f.sitemap.urlCount} page${f.sitemap.urlCount === 1 ? "" : "s"} listed` : "None", f.sitemap.found],
+  ];
+  return (
+    <div className="card crawler-view">
+      <h3>What a crawler reads</h3>
+      <p>Fetched without running JavaScript, the way most AI crawlers do. This is all they have to go on.</p>
+      <dl>
+        {rows.map(([label, value, ok]) => (
+          <div key={label} className={ok ? "ok" : "missing"}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 export function AuditReportView({ report, compact = false }: { report: AuditReport; compact?: boolean }) {
   const prompt = toAgentPrompt(report);
   const issues = compact ? report.issues.filter((i) => i.severity !== "info").slice(0, 5) : report.issues;
@@ -37,7 +67,7 @@ export function AuditReportView({ report, compact = false }: { report: AuditRepo
             <p>{issue.detail}</p>
             {!compact && (
               <p className="fix">
-                <strong>Fix:</strong> {issue.fix}
+                <strong>Prompt for your agent:</strong> {issue.fix}
               </p>
             )}
             {issue.humanStep && (

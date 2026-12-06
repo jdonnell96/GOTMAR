@@ -92,7 +92,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
           <input type="hidden" name="key" value={key} />
           <h3 style={{ margin: 0 }}>Product profile</h3>
           <label>
-            Product name
+            Product name <span className="muted field-hint">What people call it. Used in the Monday note, drafted posts and AI questions.</span>
             <input type="text" name="name" defaultValue={site.name} maxLength={80} required />
           </label>
           <label>
@@ -115,7 +115,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
           </label>
           <label>
             Competitors <span className="muted field-hint">Products buyers compare you with. One per line.</span>
-            <textarea name="competitors" rows={3} defaultValue={(p.competitors ?? []).join("\n")} placeholder={"FreshBooks\nWave"} />
+            <textarea name="competitors" rows={3} defaultValue={(p.competitors ?? []).join("\n")} placeholder={"The 2-4 products people compare you with"} />
           </label>
           <label>
             Buyer questions <span className="muted field-hint">What people ask before choosing a product like yours. One per line.</span>
@@ -173,7 +173,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
               <input type="hidden" name="key" value={key} />
               <input type="hidden" name="on" value={site.emailOff ? "1" : "0"} />
               <p style={{ margin: 0 }}>
-                {site.emailOff ? "Off." : <>Goes to {noteEmail} every week.</>}
+                {site.emailOff ? "Off." : <>Goes to {noteEmail} every Monday.</>}
               </p>
               <button className="btn btn-small" type="submit">
                 {site.emailOff ? "Turn on" : "Turn off"}

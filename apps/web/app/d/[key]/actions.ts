@@ -57,7 +57,10 @@ export async function saveProfile(formData: FormData): Promise<void> {
     questions: String(formData.get("questions") ?? "").split(/\r?\n/),
   });
   await updateSite(access.site.siteKey, (site) => {
-    if (name) site.name = name;
+    if (name) {
+      site.name = name;
+      site.nameSet = true;
+    }
     site.profile = profile;
   });
   refresh(key);
@@ -97,6 +100,17 @@ export async function logAiCheck(formData: FormData): Promise<void> {
     // Keep 12 weeks.
     for (const w of Object.keys(checks).sort().slice(0, -12)) delete checks[w];
     site.aiChecks = checks;
+  });
+  refresh(key);
+}
+
+/** Setup: the owner verified with Google a way Gotmar can't see (DNS record, Google Analytics). */
+export async function confirmGoogle(formData: FormData): Promise<void> {
+  const key = String(formData.get("key") ?? "");
+  const access = await siteForKey(key);
+  if (!access) return;
+  await updateSite(access.site.siteKey, (site) => {
+    site.googleConfirmedAt ??= new Date().toISOString();
   });
   refresh(key);
 }

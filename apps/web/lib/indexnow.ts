@@ -28,7 +28,7 @@ const ENDPOINT = "https://api.indexnow.org/indexnow";
 
 async function text(fetcher: typeof fetch, url: string): Promise<string | null> {
   try {
-    const res = await fetcher(url, { signal: AbortSignal.timeout(10_000), headers: { "user-agent": "GotmarBot/1.0 (+https://getgotmar.com)" } });
+    const res = await fetcher(url, { signal: AbortSignal.timeout(10_000), headers: { "user-agent": "Mozilla/5.0 (compatible; GotmarAudit/0.1; +https://getgotmar.com/bot)" } });
     if (!res.ok) return null;
     return (await res.text()).slice(0, MAX_BYTES);
   } catch {

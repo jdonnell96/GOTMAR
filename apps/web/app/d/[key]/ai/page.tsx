@@ -8,6 +8,13 @@ import { logAiCheck } from "../actions";
 
 export const dynamic = "force-dynamic";
 
+/** Plain names for the catch-all groups. */
+const OTHER_BOT_LABEL: Record<string, string> = {
+  "Other bot": "Unidentified scripts and bots",
+  Scanner: "Scanners probing for files",
+  "No user agent": "Requests with no name",
+};
+
 export default async function AiVisibility({ params }: { params: Promise<{ key: string }> }) {
   const { key } = await params;
   const { site, hits } = await loadDashboard(key);
@@ -137,7 +144,7 @@ export default async function AiVisibility({ params }: { params: Promise<{ key: 
           )}
           {otherBots.length ? (
             <p className="muted" style={{ marginTop: 10, fontSize: "0.85rem" }}>
-              Search crawlers: {otherBots.map((b) => `${b.name} ${b.count}`).join(", ")}
+              Other crawlers: {otherBots.map((b) => `${OTHER_BOT_LABEL[b.name] ?? b.name} ${b.count}`).join(", ")}
             </p>
           ) : null}
         </div>

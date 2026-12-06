@@ -41,6 +41,8 @@ export interface SetupStep {
   copy?: { label: string; text: string };
   /** A job Gotmar runs on one click. "audit" needs the site address, or asks for it. */
   run?: { job: "audit" | "indexnow"; label: string };
+  /** A way to say "this is done, you just can't see it" (Google verified through DNS). */
+  confirm?: { label: string };
   link?: { label: string; href: string; external?: boolean };
   /** Gotmar is waiting for something to arrive or working on it: the page refreshes itself. */
   waiting?: string;
@@ -142,20 +144,26 @@ export function computeSetup(site: Site, hits: StoredHit[], base: string, now = 
     });
   }
 
-  if (facts?.googleVerification || lastGoogle) {
+  // Done only on proof of verification: the tag on the live site, or the owner's word that they
+  // verified another way. Googlebot visiting is not verification, so it never ticks this step.
+  const confirmedAt = site.googleConfirmedAt ? Date.parse(site.googleConfirmedAt) : NaN;
+  if (facts?.googleVerification || Number.isFinite(confirmedAt)) {
     steps.push({
       id: "google",
       title: "Verify with Google",
       done: true,
-      doneText: lastGoogle ? "Google is reading your site" : "Google verification is live",
-      at: lastGoogle || (Number.isFinite(auditedAt) ? auditedAt : undefined),
+      doneText: facts?.googleVerification ? "Google verification is live" : "Verified with Google",
+      at: facts?.googleVerification ? (Number.isFinite(auditedAt) ? auditedAt : undefined) : confirmedAt,
     });
   } else {
     steps.push({
       id: "google",
       title: "Verify with Google",
       done: false,
-      body: "Google only accepts this from you, in your own Google account. It takes about 2 minutes.",
+      body: lastGoogle
+        ? "Google has already found your site. Verifying it lets you submit your sitemap and see which searches show you. Google only accepts this from you, in your own account: about 2 minutes."
+        : "Google only accepts this from you, in your own Google account. It takes about 2 minutes.",
+      confirm: { label: "I verified another way" },
       list: [
         "Open Search Console, click Add property, choose URL prefix and enter your site’s address.",
         "Choose the HTML tag method and copy the code inside content=\"…\".",

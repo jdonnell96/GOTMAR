@@ -15,7 +15,7 @@ const web = join(root, "apps", "web");
 const out = join(root, "node_modules", ".cache", "gotmar-server-test");
 rmSync(out, { recursive: true, force: true });
 const tsc = join(root, "node_modules", "typescript", "bin", "tsc");
-const libs = ["store.ts", "db.ts", "guard.ts", "limits.ts", "email.ts", "claim.ts", "origin.ts", "indexnow.ts", "setup.ts", "cli-auth.ts"].map((f) => join(web, "lib", f));
+const libs = ["store.ts", "db.ts", "guard.ts", "limits.ts", "email.ts", "claim.ts", "origin.ts", "indexnow.ts", "setup.ts", "cli-auth.ts", "weekly.ts", "hit-clean.ts", "site-name.ts"].map((f) => join(web, "lib", f));
 execFileSync(process.execPath, [tsc, ...libs, "--outDir", out, "--rootDir", join(web, "lib"), "--module", "commonjs", "--moduleResolution", "node", "--target", "es2022", "--esModuleInterop", "--skipLibCheck", "--strict"], { stdio: "inherit" });
 const require = createRequire(join(out, "x.js"));
 // @gotmar/audit is an ES module; the compiled CommonJS libs get it through this small bridge.
@@ -429,7 +429,8 @@ await check("setup checklist: one current step at a time, each done step carries
   assert.equal(s.current.id, "google");
   assert.equal(s.current.copy.text, setup.GOOGLE_TAG_PROMPT);
 
-  // Googlebot shows up and a launch link brings someone: nothing left, so the checklist goes away.
+  // Googlebot shows up and a launch link brings someone. Being crawled is not being verified:
+  // the Google step stays open, says Google already found the site, and offers a way to confirm.
   const launchSource = globalThis.__gotmarAudit.LAUNCH_CHANNELS[0].sourceNames[0];
   const later = [
     ...hits,
@@ -437,10 +438,86 @@ await check("setup checklist: one current step at a time, each done step carries
     { kind: "view", ts: t0 + 45 * min, host: "app.test", path: "/", src: { name: launchSource } },
   ];
   s = setup.computeSetup(site, later, "/d/x", t0 + 60 * min);
+  assert.equal(s.current.id, "google");
+  assert.match(s.current.body, /already found/);
+  assert.ok(s.current.confirm, "an owner who verified by DNS can say so");
+
+  // The verification tag appears on the live site: done, timed by the audit that saw it.
+  site.lastAudit = { ...site.lastAudit, fetchedAt: new Date(t0 + 50 * min).toISOString(), facts: { googleVerification: true } };
+  s = setup.computeSetup(site, later, "/d/x", t0 + 60 * min);
   assert.deepEqual(ids(s), ["create", "install", "audit", "bing", "google", "launch"]);
-  assert.equal(s.steps[4].at, t0 + 30 * min);
+  assert.equal(s.steps[4].doneText, "Google verification is live");
+  assert.equal(s.steps[4].at, t0 + 50 * min);
   assert.equal(s.steps[5].at, t0 + 45 * min);
   assert.equal(s.current, null);
+
+  // Or the owner confirms they verified another way.
+  site.lastAudit = { ...site.lastAudit, facts: {} };
+  site.googleConfirmedAt = new Date(t0 + 55 * min).toISOString();
+  s = setup.computeSetup(site, later, "/d/x", t0 + 60 * min);
+  assert.equal(s.steps[4].done, true);
+  assert.equal(s.steps[4].at, t0 + 55 * min);
+});
+
+console.log("\nClean numbers and names");
+const hitClean = require("./hit-clean.js");
+await check("scanner probes are counted as crawlers, not visits", () => {
+  const view = (path, extra = {}) => ({ kind: "view", ts: 1, host: "app.test", path, ...extra });
+  for (const p of ["/.env", "/.git/config", "/.well-known/security.txt", "/ads.txt", "/humans.txt", "/wp-login.php", "/wordpress", "/pro%5C", "/xmlrpc.php"]) {
+    const c = hitClean.cleanHit(view(p));
+    assert.equal(c.kind, "bot", p);
+    assert.equal(c.bot.name, "Scanner");
+  }
+  for (const p of ["/", "/pricing", "/blog/how-to-get-paid", "/docs", "/d/abc", "/wp"]) assert.equal(hitClean.cleanHit(view(p)).kind, "view", p);
+});
+
+await check("the site's own subdomains and the owner's hosting dashboard are not traffic sources", () => {
+  const view = (name, type = "referral") => ({ kind: "view", ts: 1, host: "app.test", path: "/", ref: name, src: { type, name } });
+  for (const name of ["accounts.app.test", "www.app.test", "vercel.com", "app.netlify.com"]) {
+    const c = hitClean.cleanHit(view(name));
+    assert.equal(c.kind, "view");
+    assert.equal(c.src, undefined, name);
+    assert.equal(c.ref, undefined, name);
+  }
+  assert.equal(hitClean.cleanHit(view("news.site.example")).src.name, "news.site.example");
+  assert.equal(hitClean.cleanHit(view("notapp.test")).src.name, "notapp.test", "a different domain that only ends the same");
+  assert.equal(hitClean.cleanHit(view("Google", "search")).src.name, "Google");
+  // A campaign named after the site is still a campaign the owner chose.
+  assert.equal(hitClean.cleanHit(view("app.test", "campaign")).src.name, "app.test");
+});
+
+const siteName = require("./site-name.js");
+await check("a site is shown under its brand or domain, not its package.json name", () => {
+  const audit = (title) => ({ finalUrl: "https://tidyinvoice.example/", facts: { title } });
+  assert.equal(siteName.siteLabel({ name: "@acme/web", lastAudit: audit("Tidy Invoice: invoices that chase late payers") }), "Tidy Invoice");
+  assert.equal(siteName.siteLabel({ name: "vite-react-starter", lastAudit: audit("Get paid on time | Tidy Invoice") }), "Tidy Invoice");
+  assert.equal(siteName.siteLabel({ name: "web", siteUrl: "https://www.tidyinvoice.example" }), "tidyinvoice.example");
+  assert.equal(siteName.siteLabel({ name: "My app" }), "My app");
+  assert.equal(siteName.siteLabel({ name: "Tidy Invoice" }), "Tidy Invoice", "a real name from registration is kept");
+  // The owner's own name always wins, even if it looks like a package name.
+  assert.equal(siteName.siteLabel({ name: "tidy", nameSet: true, lastAudit: audit("Tidy Invoice: x") }), "tidy");
+  // A title with no short brand part falls back to the domain.
+  assert.equal(siteName.siteLabel({ name: "app", siteUrl: "https://x.example", lastAudit: audit("The fastest way to send invoices and get paid on time") }), "x.example");
+});
+
+const weekly = require("./weekly.js");
+await check("the Monday note goes out on Mondays, once, and catches up after a missed Monday", () => {
+  const DAY = 864e5;
+  const monday = Date.UTC(2026, 11, 7, 13, 0); // Monday 7 Dec 2026
+  assert.equal(new Date(monday).getUTCDay(), 1);
+  const owner = { ownerEmail: "a@example.test" };
+  assert.equal(weekly.noteDue({ ...owner }, monday), true, "first Monday after joining");
+  assert.equal(weekly.noteDue({ ...owner }, monday - DAY), false, "not on a Sunday");
+  assert.equal(weekly.noteDue({ ...owner, lastNoteSentAt: new Date(monday - 7 * DAY).toISOString() }, monday), true);
+  assert.equal(weekly.noteDue({ ...owner, lastNoteSentAt: new Date(monday).toISOString() }, monday + 3600e3), false, "never twice in a day");
+  assert.equal(weekly.noteDue({ ...owner, lastNoteSentAt: new Date(monday - 7 * DAY).toISOString() }, monday + 2 * DAY), true, "missed Monday: catch up");
+  assert.equal(weekly.noteDue({ ...owner, lastNoteSentAt: new Date(monday).toISOString() }, monday + 2 * DAY), false);
+  assert.equal(weekly.noteDue({ ...owner, emailOff: true }, monday), false, "unsubscribed");
+  assert.equal(weekly.noteDue({}, monday), false, "no account, no email");
+  // Audits keep their own weekly clock, whatever the day.
+  assert.equal(weekly.auditDue({}, monday - DAY), true);
+  assert.equal(weekly.auditDue({ lastWeeklyAt: new Date(monday - 2 * DAY).toISOString() }, monday), false);
+  assert.equal(weekly.auditDue({ lastWeeklyAt: new Date(monday - 7 * DAY).toISOString() }, monday), true);
 });
 
 console.log(`\n${passed} server checks passed`);

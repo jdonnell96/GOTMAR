@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { buildMondayNote } from "@/lib/note";
 import { computeStats } from "@/lib/stats";
@@ -21,7 +22,21 @@ export default async function NotePage({ params }: { params: Promise<{ key: stri
       <div className="page-head">
         <h1>Monday note</h1>
         <p>
-          This is what lands in your inbox every Monday (email sending isn&rsquo;t wired up in the prototype).
+          {site.ownerEmail && !site.emailOff ? (
+            <>
+              This is what Gotmar emails to this site&rsquo;s account every Monday, with this week&rsquo;s numbers. Turn it off in{" "}
+              <Link href={`/d/${key}/settings`}>Settings</Link>.
+            </>
+          ) : site.ownerEmail ? (
+            <>
+              The Monday email is turned off for this site. Turn it back on in <Link href={`/d/${key}/settings`}>Settings</Link>.
+            </>
+          ) : (
+            <>
+              A preview of this week&rsquo;s note. <Link href={`/d/${key}`}>Save this site to a free account</Link> and Gotmar emails it
+              to you every Monday.
+            </>
+          )}
         </p>
       </div>
       <article className="note">

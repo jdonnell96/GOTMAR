@@ -1,7 +1,11 @@
 /**
- * The weekly job, run by a cron (vercel.json: daily at 07:00 UTC). Each run takes up to BATCH sites
- * whose last weekly run was 6.5+ days ago, so the load spreads out and a slow audit can't starve
- * the rest. For each site: re-run the audit, then email the Monday note to the owner.
+ * The weekly job, run by a cron (vercel.json: daily at 13:00 UTC, which is Monday morning in the
+ * Americas and Monday afternoon in Europe). Two things happen on separate clocks:
+ *
+ * - The audit: each run re-audits up to BATCH sites whose last audit run was 6.5+ days ago, so the
+ *   load spreads over the week and a slow audit can't starve the rest.
+ * - The Monday note: emailed on Mondays to every owner who has one coming. A site whose Monday
+ *   send failed catches up on the next daily run.
  */
 import { runAudit } from "@gotmar/audit";
 import { renderNoteEmail, sendEmail, type SendResult } from "./email";
@@ -25,8 +29,20 @@ export interface WeeklyResult {
   timedOut: boolean;
 }
 
-export function isDue(site: Site, now: number): boolean {
+export function auditDue(site: Site, now: number): boolean {
   return !site.lastWeeklyAt || now - Date.parse(site.lastWeeklyAt) >= DUE_AFTER;
+}
+
+/** Monday (UTC), or the days after a Monday that was missed. Never twice in one week. */
+export function noteDue(site: Site, now: number): boolean {
+  if (!site.ownerEmail || site.emailOff) return false;
+  const last = site.lastNoteSentAt ? Date.parse(site.lastNoteSentAt) : NaN;
+  if (new Date(now).getUTCDay() === 1) return !Number.isFinite(last) || now - last >= 5 * DAY;
+  return Number.isFinite(last) && now - last >= 8 * DAY;
+}
+
+export function isDue(site: Site, now: number): boolean {
+  return auditDue(site, now) || noteDue(site, now);
 }
 
 export async function runWeekly(origin: string, opts: { now?: number; deadline?: number; only?: string } = {}): Promise<WeeklyResult> {
@@ -38,16 +54,22 @@ export async function runWeekly(origin: string, opts: { now?: number; deadline?:
   due.sort((a, b) => (a.lastWeeklyAt ?? "").localeCompare(b.lastWeeklyAt ?? ""));
   const result: WeeklyResult = { due: due.length, processed: 0, audited: 0, emails: {}, errors: [], pruned: 0, timedOut: false };
   const count = (k: SendResult | "skipped") => (result.emails[k] = (result.emails[k] ?? 0) + 1);
+  let audits = 0;
 
-  for (const site of due.slice(0, BATCH)) {
+  for (const site of due) {
     if (Date.now() > deadline) {
       result.timedOut = true;
       break;
     }
+    // ?site=<key> runs both for that one site, whatever the day.
+    const doAudit = (!!opts.only || auditDue(site, now)) && audits < BATCH;
+    const doNote = opts.only ? !!site.ownerEmail && !site.emailOff : noteDue(site, now);
+    if (!doAudit && !doNote) continue;
     try {
       const stats = computeStats(await readHits(site.siteKey, now - 28 * DAY), now);
       const url = site.lastAudit?.finalUrl ?? siteAddress(site);
-      if (url) {
+      if (doAudit) audits++;
+      if (doAudit && url) {
         try {
           await saveLastAudit(site.siteKey, await runAudit(url, { fetch: guardedFetch, maxPages: 25 }));
           result.audited++;
@@ -58,7 +80,7 @@ export async function runWeekly(origin: string, opts: { now?: number; deadline?:
       const fresh = (await getSite(site.siteKey)) ?? site;
       let sent: SendResult | "skipped" = "skipped";
       // Only email owners who added the site to an account, haven't opted out, and have something to read.
-      if (fresh.ownerEmail && !fresh.emailOff && (stats.views28 > 0 || fresh.lastAudit)) {
+      if (doNote && fresh.ownerEmail && !fresh.emailOff && (stats.views28 > 0 || fresh.lastAudit)) {
         const note = buildMondayNote(fresh.name, stats, fresh.lastAudit, fresh.prevAudit);
         const msg = renderNoteEmail({
           siteName: fresh.name,
@@ -70,7 +92,7 @@ export async function runWeekly(origin: string, opts: { now?: number; deadline?:
       }
       count(sent);
       await updateSite(site.siteKey, (s) => {
-        s.lastWeeklyAt = new Date(now).toISOString();
+        if (doAudit) s.lastWeeklyAt = new Date(now).toISOString();
         if (sent === "sent" || sent === "outbox") s.lastNoteSentAt = new Date(now).toISOString();
       });
       result.processed++;

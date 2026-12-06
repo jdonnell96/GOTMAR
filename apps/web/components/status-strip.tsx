@@ -44,12 +44,23 @@ function ActionLink({ action, primary = false }: { action: NonNullable<Milestone
  * The "working for you" strip at the top of a dashboard: what's live (green), what's on its way,
  * and the one next step. `example` renders it as a labelled sample (landing page).
  */
-export function StatusStrip({ milestones, example = false, showNext = true }: { milestones: Milestone[]; example?: boolean; showNext?: boolean }) {
+export function StatusStrip({
+  milestones,
+  example = false,
+  showNext = true,
+  quiet = false,
+}: {
+  milestones: Milestone[];
+  example?: boolean;
+  showNext?: boolean;
+  /** The setup checklist above already shows progress: no second progress bar or count. */
+  quiet?: boolean;
+}) {
   const done = milestones.filter((m) => m.state === "done").length;
   const progress = milestones.filter((m) => m.state === "progress").length;
   // While the setup checklist is open it owns "the next step": never show two.
   const next = showNext ? nextStep(milestones) : null;
-  const title = done === milestones.length ? "Everything is live" : "Working for you";
+  const title = done === milestones.length ? "Everything is live" : quiet ? "What’s live so far" : "Working for you";
   const summary = [`${done} of ${milestones.length} live`, progress ? `${progress} in progress` : null].filter(Boolean).join(" · ");
 
   return (
@@ -57,12 +68,18 @@ export function StatusStrip({ milestones, example = false, showNext = true }: { 
       <div className="status-head">
         <div>
           <h2 className="status-title">{title}</h2>
-          <div className="status-summary">{summary}</div>
-          <div className="status-bar" role="img" aria-label={summary}>
-            {milestones.map((m) => (
-              <span key={m.id} className={`seg ${m.state}`} title={`${m.short}: ${STATE_LABEL[m.state]}`} />
-            ))}
-          </div>
+          {quiet ? (
+            <div className="status-summary">These turn green on evidence: real visits, real crawls.</div>
+          ) : (
+            <>
+              <div className="status-summary">{summary}</div>
+              <div className="status-bar" role="img" aria-label={summary}>
+                {milestones.map((m) => (
+                  <span key={m.id} className={`seg ${m.state}`} title={`${m.short}: ${STATE_LABEL[m.state]}`} />
+                ))}
+              </div>
+            </>
+          )}
         </div>
         {next ? (
           <div className="status-next">

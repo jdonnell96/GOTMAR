@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Bricolage_Grotesque } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import { GotmarScript } from "@gotmar/next/script";
 import { AuthControls } from "@/components/auth-controls";
 import { clerkConfigured } from "@/lib/auth";
 import "./globals.css";
+
+// Headings only; body text stays on the system font so pages paint without waiting for a download.
+const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-display", display: "swap" });
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.GOTMAR_PUBLIC_URL ?? "https://getgotmar.com"),
@@ -33,10 +37,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               gotmar
             </Link>
             <div className="nav-links">
-              <Link href="/audit" data-gotmar="nav-audit">Free audit</Link>
-              <Link href="/#how">How it works</Link>
-              <Link href="/#pricing">Pricing</Link>
-              <Link href="/docs">Docs</Link>
+              <Link href="/audit" className="nav-wide" data-gotmar="nav-audit">Free audit</Link>
+              <Link href="/#how" className="nav-wide">How it works</Link>
+              <Link href="/#pricing" className="nav-wide">Pricing</Link>
+              <Link href="/docs" className="nav-wide">Docs</Link>
               <Link href="/sites">Your sites</Link>
               <AuthControls />
             </div>
@@ -47,6 +51,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <div className="spread">
             <span>© {new Date().getFullYear()} Gotmar</span>
             <nav className="footer-links" aria-label="Footer">
+              <Link href="/audit">Free audit</Link>
+              <Link href="/#pricing">Pricing</Link>
               <Link href="/docs">Docs</Link>
               <Link href="/privacy">Privacy</Link>
               <Link href="/terms">Terms</Link>
@@ -57,7 +63,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     </>
   );
   return (
-    <html lang="en">
+    <html lang="en" className={display.variable}>
       <body>
         {/* Only with keys: without them Clerk would create a temporary "keyless" app on its servers. */}
         {clerkConfigured() ? (
