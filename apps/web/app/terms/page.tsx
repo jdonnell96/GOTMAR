@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalDraftNotice } from "@/components/legal";
 
-export const metadata: Metadata = { title: "Terms of service", description: "The rules for using Gotmar." };
+export const metadata: Metadata = { title: "Terms of service", description: "The rules for using Gotmar.", alternates: { canonical: "/terms" } };
 
 export default function Terms() {
   return (

@@ -5,6 +5,7 @@ import { LegalDraftNotice } from "@/components/legal";
 export const metadata: Metadata = {
   title: "Privacy policy",
   description: "What Gotmar collects about its customers and about the visitors to their sites, and what it never collects.",
+  alternates: { canonical: "/privacy" },
 };
 
 export default function Privacy() {

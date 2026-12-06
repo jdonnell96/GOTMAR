@@ -5,6 +5,7 @@ import { CopyButton } from "@/components/copy-button";
 export const metadata: Metadata = {
   title: "Docs",
   description: "Set up Gotmar in a Next.js app: one command, then your coding agent follows GOTMAR.md. CLI reference, what's tracked, the dashboard and the Monday note.",
+  alternates: { canonical: "/docs" },
 };
 
 const CLI: Array<[string, string]> = [
