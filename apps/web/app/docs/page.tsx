@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { LAUNCH_CHANNELS } from "@gotmar/audit";
 import Link from "next/link";
 import { CopyButton } from "@/components/copy-button";
 
@@ -47,7 +48,8 @@ export default function Docs() {
           with links. About five minutes.
         </li>
         <li>
-          Deploy. When the first visit arrives, Gotmar checks your site and sends your pages to Bing by itself, and the dashboard shows
+          Deploy. Once the first visit arrives and Gotmar knows your address, it checks your site and sends your pages to Bing by
+          itself (within a day), and the dashboard shows
           each one as done. Click <strong>Create free account</strong> on the dashboard to keep it with your other sites. No password
           to copy, no key to paste.
         </li>
@@ -96,13 +98,16 @@ export default function Docs() {
       <ul>
         <li><strong>Overview:</strong> what&rsquo;s live (Google, Bing, AI assistants, tracking, site health, launch), your next step, and the week&rsquo;s numbers.</li>
         <li><strong>Traffic:</strong> where visitors come from and land, pages and clicks, click maps.</li>
-        <li><strong>Launch:</strong> 13 launch channels and more free listings, each with a tracked link that turns green when it sends visitors.</li>
+        <li><strong>Launch:</strong> {LAUNCH_CHANNELS.length} launch channels and more free listings, each with a tracked link that turns green when it sends visitors.</li>
         <li><strong>Community:</strong> recent Hacker News threads about your problem, and searches for Reddit, X, LinkedIn, Bluesky and Indie Hackers.</li>
         <li><strong>Content:</strong> pages worth having, with prompts for your agent, and a weekly update drafted from your numbers.</li>
         <li><strong>AI visibility:</strong> your buyers&rsquo; questions with one-click links to ChatGPT, Perplexity and Claude, and a weekly log.</li>
-        <li><strong>Site health:</strong> the audit, re-run every week, with each fix written for your agent.</li>
+        <li><strong>Site health:</strong> the audit, re-run every Monday and whenever you open a dashboard whose last check is a day old, with each fix written for your agent.</li>
       </ul>
-      <p>Gotmar never posts, submits or connects to an account for you.</p>
+      <p>
+        Gotmar never posts, submits a listing or connects to any of your accounts. The one thing it sends for you is your sitemap&rsquo;s
+        page list to IndexNow (Bing and others), which your site authorizes with its <code>gotmar-indexnow.txt</code> key file.
+      </p>
 
       <h2 id="monday">The Monday note</h2>
       <p>

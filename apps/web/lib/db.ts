@@ -211,8 +211,10 @@ const pg: Backend = {
 };
 
 // ------------------------------------------------------------------ Files (development)
+// Paths here are only known at run time. turbopackIgnore stops the production build from tracing
+// (and bundling) the whole project for them: the file store is for local development.
 
-const dataDir = () => process.env.GOTMAR_DATA_DIR ?? path.join(process.cwd(), ".data");
+const dataDir = () => process.env.GOTMAR_DATA_DIR ?? path.join(/*turbopackIgnore: true*/ process.cwd(), ".data");
 const SITES = "sites.json";
 
 // Serialize writes within this process.
@@ -225,22 +227,22 @@ function serialized<T>(fn: () => Promise<T>): Promise<T> {
 
 async function readJson<T>(name: string, fallback: T): Promise<T> {
   try {
-    return JSON.parse(await fs.readFile(path.join(dataDir(), name), "utf8"));
+    return JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ dataDir(), name), "utf8"));
   } catch {
     return fallback;
   }
 }
 
 async function writeJson(name: string, value: unknown): Promise<void> {
-  await fs.mkdir(dataDir(), { recursive: true });
-  const file = path.join(dataDir(), name);
+  await fs.mkdir(/*turbopackIgnore: true*/ dataDir(), { recursive: true });
+  const file = path.join(/*turbopackIgnore: true*/ dataDir(), name);
   const tmp = `${file}.${process.pid}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(value, null, 2), { mode: 0o600 });
-  await fs.rename(tmp, file);
+  await fs.writeFile(/*turbopackIgnore: true*/ tmp, JSON.stringify(value, null, 2), { mode: 0o600 });
+  await fs.rename(/*turbopackIgnore: true*/ tmp, file);
 }
 
 const docFile = (name: string) => `${name.replace(/[^a-z0-9-]/gi, "")}.json`;
-const eventsDir = () => path.join(dataDir(), "events");
+const eventsDir = () => path.join(/*turbopackIgnore: true*/ dataDir(), "events");
 
 const files: Backend = {
   kind: "file",
@@ -278,13 +280,13 @@ const files: Backend = {
     });
   },
   async appendHit(siteKey, hit) {
-    await fs.mkdir(eventsDir(), { recursive: true });
-    await fs.appendFile(path.join(eventsDir(), `${siteKey}.ndjson`), JSON.stringify(hit) + "\n");
+    await fs.mkdir(/*turbopackIgnore: true*/ eventsDir(), { recursive: true });
+    await fs.appendFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ eventsDir(), `${siteKey}.ndjson`), JSON.stringify(hit) + "\n");
   },
   async readHits(siteKey, sinceTs) {
     let text = "";
     try {
-      text = await fs.readFile(path.join(eventsDir(), `${siteKey}.ndjson`), "utf8");
+      text = await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ eventsDir(), `${siteKey}.ndjson`), "utf8");
     } catch {
       return [];
     }
@@ -302,13 +304,13 @@ const files: Backend = {
     let removed = 0;
     let names: string[] = [];
     try {
-      names = (await fs.readdir(eventsDir())).filter((n) => n.endsWith(".ndjson"));
+      names = (await fs.readdir(/*turbopackIgnore: true*/ eventsDir())).filter((n) => n.endsWith(".ndjson"));
     } catch {
       return 0;
     }
     for (const name of names) {
-      const file = path.join(eventsDir(), name);
-      const lines = (await fs.readFile(file, "utf8")).split("\n").filter(Boolean);
+      const file = path.join(/*turbopackIgnore: true*/ eventsDir(), name);
+      const lines = (await fs.readFile(/*turbopackIgnore: true*/ file, "utf8")).split("\n").filter(Boolean);
       const keep = lines.filter((l) => {
         try {
           return JSON.parse(l).ts >= beforeTs;
@@ -317,7 +319,7 @@ const files: Backend = {
         }
       });
       removed += lines.length - keep.length;
-      if (keep.length !== lines.length) await fs.writeFile(file, keep.map((l) => l + "\n").join(""));
+      if (keep.length !== lines.length) await fs.writeFile(/*turbopackIgnore: true*/ file, keep.map((l) => l + "\n").join(""));
     }
     return removed;
   },
@@ -340,7 +342,7 @@ const files: Backend = {
     });
   },
   async ping() {
-    await fs.mkdir(dataDir(), { recursive: true });
+    await fs.mkdir(/*turbopackIgnore: true*/ dataDir(), { recursive: true });
   },
 };
 

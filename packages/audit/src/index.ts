@@ -52,6 +52,38 @@ function normalizeUrl(input: string): string {
   return new URL(withScheme).toString();
 }
 
+/** The most of one response body an audit reads: far beyond any real page, sitemap or robots.txt. */
+export const MAX_BODY_BYTES = 5_000_000;
+
+/**
+ * A response body as text, reading at most `maxBytes` and dropping the rest, so a server that streams
+ * an endless or huge body can't exhaust the auditor's memory.
+ */
+export async function readText(res: Response, maxBytes = MAX_BODY_BYTES): Promise<string> {
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (size < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const room = maxBytes - size;
+      chunks.push(value.byteLength > room ? value.subarray(0, room) : value);
+      size += Math.min(value.byteLength, room);
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.byteLength;
+  }
+  return new TextDecoder().decode(all);
+}
+
 function looksLikeHtml(body: string): boolean {
   return /^\s*(<!doctype html|<html)/i.test(body);
 }
@@ -69,7 +101,7 @@ async function get(url: string, opts: AuditOptions): Promise<Fetched | null> {
       },
       signal: AbortSignal.timeout(opts.timeoutMs ?? 15000),
     });
-    const text = await res.text();
+    const text = await readText(res);
     return { status: res.status, text, finalUrl: res.url || url, ms: Date.now() - started, headers: res.headers };
   } catch {
     return null;

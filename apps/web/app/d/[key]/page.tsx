@@ -1,17 +1,19 @@
+import { LAUNCH_CHANNELS } from "@gotmar/audit";
 import Link from "next/link";
 import { after } from "next/server";
 import { PageHead } from "@/components/dash-bits";
 import { SetupChecklist } from "@/components/setup-checklist";
 import { StatCards } from "@/components/stat-cards";
 import { StatusStrip } from "@/components/status-strip";
+import { LiveRefresh } from "@/components/live";
 import { authMode } from "@/lib/auth";
-import { autoSetup } from "@/lib/auto-setup";
-import { isoWeek, loadDashboard, plural, profileGaps, viewsUnder } from "@/lib/dashboard";
-import { aiPrompts, communityTerms, listings, pageIdeas } from "@/lib/grow";
+import { auditStale, autoSetup, refreshAudit } from "@/lib/auto-setup";
+import { isoWeek, loadDashboard, plural, profileGaps, viewsFromSource, viewsUnder } from "@/lib/dashboard";
+import { aiPrompts, COMMUNITY_SOURCES, communityTerms, listings, pageIdeas } from "@/lib/grow";
 import { computeStats, formatRevenue } from "@/lib/stats";
 import { computeSetup } from "@/lib/setup";
-import { computeMilestones, launchVisits } from "@/lib/status";
-import { siteAddress, updateSite } from "@/lib/store";
+import { computeMilestones, milestoneOptions, launchVisits, newlyDone } from "@/lib/status";
+import { cleanSiteUrl, siteAddress, updateSite } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 // The setup buttons on this page run an audit (up to 26 page fetches) in a server action.
@@ -139,9 +141,25 @@ export default async function Overview({
       after(() => autoSetup(site.siteKey, address));
     }
   }
+  // A day-old audit is re-run in the background, so fixes the agent deployed turn green the same day.
+  if (address && site.lastAudit && auditStale(site)) after(() => refreshAudit(site.siteKey, address));
   const setup = computeSetup(site, hits, base);
+  const milestones = computeMilestones(hits, site.lastAudit, milestoneOptions(site, base));
+  // Remember when each milestone first turned green, so a quiet month later doesn't undo it.
+  const fresh = newlyDone(milestones, site.milestonesDone);
+  if (fresh.length) {
+    const at = new Date().toISOString();
+    after(() =>
+      updateSite(site.siteKey, (s) => {
+        s.milestonesDone ??= {};
+        for (const id of fresh) s.milestonesDone[id] ??= at;
+      }),
+    );
+  }
 
   const stats = computeStats(hits);
+  // No saved address yet: offer the host visits arrive on, for the owner to confirm (never saved by itself).
+  const suggested = !address && stats.seenHost ? cleanSiteUrl(`https://${stats.seenHost}`) : null;
   const maxDay = Math.max(1, ...stats.daily.map((d) => d.views));
   const revenue7 = formatRevenue(stats.revenue7);
   const revenue28 = formatRevenue(stats.revenue28);
@@ -157,6 +175,7 @@ export default async function Overview({
   const checked = prompts.filter((p) => week[p.id]).length;
   const mentioned = prompts.filter((p) => week[p.id] === "yes").length;
   const terms = communityTerms(site);
+  const communityVisits = viewsFromSource(hits, COMMUNITY_SOURCES.map((c) => c.name), { community: true });
   const gaps = profileGaps(site.profile);
 
   const grow = [
@@ -164,12 +183,14 @@ export default async function Overview({
       href: `${base}/launch`,
       title: "Launch",
       done: launched > 0,
-      line: launched ? `Launched on ${launched} of 13 channels · ${listed} of ${listingCount} listings` : "13 launch channels and more free listings, each with a tracked link.",
+      line: launched
+        ? `Launched on ${launched} of ${LAUNCH_CHANNELS.length} channels · ${listed} of ${listingCount} listings`
+        : `${LAUNCH_CHANNELS.length} launch channels and more free listings, each with a tracked link.`,
     },
     {
       href: `${base}/community`,
       title: "Community",
-      done: false,
+      done: communityVisits > 0,
       line: terms.some((t) => t.why !== "name")
         ? `Find people talking about ${terms
             .filter((t) => t.why !== "name")
@@ -177,6 +198,7 @@ export default async function Overview({
             .map((t) => `“${t.term}”`)
             .join(" or ")} this week.`
         : "Find threads where people need what you built.",
+      ...(communityVisits ? { line: `${plural(communityVisits, "visit")} from communities in 28 days. Find this week’s threads.` } : {}),
     },
     {
       href: `${base}/content`,
@@ -207,9 +229,10 @@ export default async function Overview({
 
       <AccountBanner dashKey={key} via={via} ownerId={site.ownerId} siteKey={site.siteKey} viewerId={viewer?.id ?? null} added={!!added} claim={claim} />
 
-      <SetupChecklist setup={setup} dashKey={key} address={address} />
+      <SetupChecklist setup={setup} dashKey={key} address={address} suggested={suggested} />
 
-      <StatusStrip milestones={computeMilestones(hits, site.lastAudit, base)} showNext={!setup.current} quiet={!!setup.current} />
+      {setup.live ? null : <LiveRefresh everyMs={60_000} maxMinutes={30} />}
+      <StatusStrip milestones={milestones} showNext={!setup.current} quiet={!!setup.current} />
 
       <StatCards stats={stats} />
 

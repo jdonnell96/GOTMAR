@@ -102,6 +102,11 @@ export async function login(flags: Record<string, string | boolean>): Promise<vo
       signal: AbortSignal.timeout(10000),
     }).catch(() => null);
     if (!res || res.status === 202) continue;
+    // Rate limited (several people signing in from one network): wait a little longer, keep polling.
+    if (res.status === 429) {
+      await sleep(5000);
+      continue;
+    }
     if (res.status === 410) break;
     const body = (await res.json().catch(() => ({}))) as { token?: string; email?: string | null };
     if (!res.ok || !body.token) {

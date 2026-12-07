@@ -15,7 +15,7 @@ const web = join(root, "apps", "web");
 const out = join(root, "node_modules", ".cache", "gotmar-server-test");
 rmSync(out, { recursive: true, force: true });
 const tsc = join(root, "node_modules", "typescript", "bin", "tsc");
-const libs = ["store.ts", "db.ts", "guard.ts", "limits.ts", "email.ts", "claim.ts", "origin.ts", "indexnow.ts", "setup.ts", "cli-auth.ts", "weekly.ts", "hit-clean.ts", "site-name.ts"].map((f) => join(web, "lib", f));
+const libs = ["store.ts", "db.ts", "guard.ts", "limits.ts", "email.ts", "claim.ts", "origin.ts", "indexnow.ts", "setup.ts", "cli-auth.ts", "weekly.ts", "hit-clean.ts", "site-name.ts", "status.ts", "auto-setup.ts"].map((f) => join(web, "lib", f));
 execFileSync(process.execPath, [tsc, ...libs, "--outDir", out, "--rootDir", join(web, "lib"), "--module", "commonjs", "--moduleResolution", "node", "--target", "es2022", "--esModuleInterop", "--skipLibCheck", "--strict"], { stdio: "inherit" });
 const require = createRequire(join(out, "x.js"));
 // @gotmar/audit is an ES module; the compiled CommonJS libs get it through this small bridge.
@@ -52,6 +52,8 @@ async function storageSuite(label) {
     const site = await store.getSite(siteKey);
     assert.equal(site.ownerId, "user_a");
     assert.equal(site.ownerEmail, "a@example.test");
+    await store.registerSite(siteKey, dash, "test-app", "user_a", "new@example.test");
+    assert.equal((await store.getSite(siteKey)).ownerEmail, "new@example.test", "follows the owner's current account email");
     assert.equal((await store.getSiteByDashboardKey(dash)).siteKey, siteKey);
     assert.deepEqual((await store.listSitesByOwner("user_a")).map((s) => s.siteKey), [siteKey]);
     assert.ok((await store.listAllSites()).some((s) => s.siteKey === siteKey));
@@ -67,29 +69,42 @@ async function storageSuite(label) {
     assert.equal((await store.getSite(k2)).ownerEmail, "c@example.test");
   });
 
-  await check(`${label}: profile merge fills blanks only; concurrent updates all land`, async () => {
+  await check(`${label}: init refreshes the profile fields it set; Settings edits stay; concurrent updates all land`, async () => {
     await store.mergeProfile(siteKey, { category: "invoicing app", keywords: ["late payments"] });
-    await store.mergeProfile(siteKey, { category: "spreadsheet", audience: "freelancers" });
-    const p = (await store.getSite(siteKey)).profile;
-    assert.equal(p.category, "invoicing app");
+    await store.mergeProfile(siteKey, { category: "billing app", audience: "freelancers" });
+    let p = (await store.getSite(siteKey)).profile;
+    assert.equal(p.category, "billing app", "a re-run of init updates what init set");
     assert.equal(p.audience, "freelancers");
+    await store.updateSite(siteKey, (s) => store.applyOwnerProfile(s, { ...s.profile, category: "invoicing for designers" }));
+    await store.mergeProfile(siteKey, { category: "spreadsheet", keywords: ["chase invoices"] });
+    p = (await store.getSite(siteKey)).profile;
+    assert.equal(p.category, "invoicing for designers", "the owner's edit stays");
+    assert.deepEqual(p.keywords, ["chase invoices"], "fields the owner didn't touch still follow init");
+    const legacy = { profile: { category: "old" } };
+    store.applyInitProfile(legacy, { category: "new", audience: "teams" });
+    assert.deepEqual(legacy.profile, { category: "old", audience: "teams" }, "older sites: unknown fields are only filled when empty");
     await Promise.all(Array.from({ length: 12 }, (_, i) => store.updateSite(siteKey, (s) => { s.listingsDone = [...(s.listingsDone ?? []), `l${i}`]; })));
     assert.equal((await store.getSite(siteKey)).listingsDone.length, 12);
   });
 
-  await check(`${label}: site address comes from the owner only; init and audits fill blanks, Settings overrides`, async () => {
+  await check(`${label}: site address comes from the owner only; audits fill blanks, init updates its own, Settings wins`, async () => {
     const k3 = key("gm_", Math.floor(Math.random() * 1e12) + 3);
     const d3 = key("gmd_", Math.floor(Math.random() * 1e12) + 3);
     await store.registerSite(k3, d3, "addr");
     // Forged visit data names another host: it must never become the address.
     await store.appendHit(k3, { kind: "view", ts: Date.now(), host: "attacker.test", path: "/" });
     assert.equal(store.siteAddress(await store.getSite(k3)), null);
-    assert.equal(await store.setSiteUrl(k3, "javascript:alert(1)"), null);
-    assert.equal(await store.setSiteUrl(k3, "myapp.test/pricing", true), "https://myapp.test");
-    assert.equal(await store.setSiteUrl(k3, "https://other.test", true), "https://other.test");
-    assert.equal((await store.getSite(k3)).siteUrl, "https://myapp.test", "fill-only keeps the first address");
-    await store.setSiteUrl(k3, "https://www.myapp.test/");
+    assert.equal(await store.setSiteUrl(k3, "javascript:alert(1)", "owner"), null);
+    assert.equal(await store.setSiteUrl(k3, "myapp.test/pricing", "audit"), "https://myapp.test");
+    await store.setSiteUrl(k3, "https://other.test", "audit");
+    assert.equal((await store.getSite(k3)).siteUrl, "https://myapp.test", "an audit only fills a blank");
+    await store.setSiteUrl(k3, "https://myapp.test", "init");
+    await store.setSiteUrl(k3, "https://newdomain.test", "init");
+    assert.equal((await store.getSite(k3)).siteUrl, "https://newdomain.test", "init updates its own address");
+    await store.setSiteUrl(k3, "https://www.myapp.test/", "owner");
     assert.equal(store.siteAddress(await store.getSite(k3)), "https://www.myapp.test", "Settings overrides");
+    await store.setSiteUrl(k3, "https://init-again.test", "init");
+    assert.equal((await store.getSite(k3)).siteUrl, "https://www.myapp.test", "and init never undoes it");
     assert.equal(store.siteAddress({ lastAudit: { finalUrl: "https://audited.test/start" } }), "https://audited.test");
   });
 
@@ -300,6 +315,17 @@ await check("Monday note email: escaped HTML, plain text, one-click unsubscribe 
   assert.match(msg.text, /12 visits & 3 sign-ups\./);
   assert.equal(msg.headers["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
   assert.match(msg.headers["List-Unsubscribe"], /^<https:\/\/getgotmar\.com\/api\/unsubscribe/);
+  // The week's one fix reaches the email, not only the dashboard preview.
+  const withTodo = email.renderNoteEmail({
+    siteName: "Paidly",
+    note: { subject: "s", paragraphs: ["p"], todo: "No llms.txt. Add <app/llms.txt/route.ts>." },
+    dashboardUrl: "https://getgotmar.com/d/gm_x",
+    unsubscribeUrl: "https://getgotmar.com/api/unsubscribe?s=gm_x&t=abc",
+  });
+  assert.match(withTodo.html, /One thing to do this week/);
+  assert.match(withTodo.html, /Add &lt;app\/llms\.txt\/route\.ts&gt;/);
+  assert.match(withTodo.text, /One thing to do this week:\nNo llms\.txt/);
+  assert.doesNotMatch(msg.html, /One thing to do/, "no box when there's nothing to fix");
 });
 
 console.log("\nAccounts: private-link claim and form posts");
@@ -518,6 +544,96 @@ await check("the Monday note goes out on Mondays, once, and catches up after a m
   assert.equal(weekly.auditDue({}, monday - DAY), true);
   assert.equal(weekly.auditDue({ lastWeeklyAt: new Date(monday - 2 * DAY).toISOString() }, monday), false);
   assert.equal(weekly.auditDue({ lastWeeklyAt: new Date(monday - 7 * DAY).toISOString() }, monday), true);
+});
+
+await check("the weekly audit follows the owner's saved address, and the note compares with last week", () => {
+  const audit = (finalUrl, fetchedAt, ids) => ({ finalUrl, fetchedAt, facts: {}, issues: ids.map((id) => ({ id, severity: "warning" })) });
+  // A changed domain in Settings wins over the address that was audited before.
+  assert.equal(weekly.weeklyAuditUrl({ siteUrl: "https://new.example", lastAudit: audit("https://old.example/", "2026-11-30T13:00:00Z", []) }), "https://new.example");
+  assert.equal(weekly.weeklyAuditUrl({ lastAudit: audit("https://old.example/pricing", "2026-11-30T13:00:00Z", []) }), "https://old.example");
+  // Daily re-checks in between don't shrink "what changed this week" to "since yesterday".
+  const lastWeek = { at: "2026-11-30T13:00:00Z", finalUrl: "https://a.example/", issues: [{ id: "old" }] };
+  const today = audit("https://a.example/", "2026-12-07T13:00:00Z", ["new"]);
+  const yesterday = audit("https://a.example/", "2026-12-06T09:00:00Z", ["new"]);
+  assert.deepEqual(weekly.weekBaseline({ lastAudit: today, prevAudit: yesterday, weeklyIssues: lastWeek }).issues, lastWeek.issues);
+  // Same audit as the baseline (no new weekly run yet): nothing to compare.
+  assert.equal(weekly.weekBaseline({ lastAudit: audit("https://a.example/", lastWeek.at, []), weeklyIssues: lastWeek }), undefined);
+  // Another address: not comparable.
+  assert.equal(weekly.weekBaseline({ lastAudit: audit("https://b.example/", "2026-12-07T13:00:00Z", []), weeklyIssues: lastWeek }), undefined);
+  // Sites from before weekly baselines: the previous audit, as before.
+  assert.equal(weekly.weekBaseline({ lastAudit: today, prevAudit: yesterday }), yesterday);
+});
+
+const status = require("./status.js");
+await check("a milestone that went green stays earned through a quiet month; stopped tracking is flagged", () => {
+  const now = Date.UTC(2026, 11, 7);
+  const firstDone = { google: "2026-09-01T00:00:00Z", tracking: "2026-08-20T00:00:00Z", launch: "2026-09-02T00:00:00Z" };
+  const byId = (ms) => Object.fromEntries(ms.map((m) => [m.id, m]));
+  const quiet = byId(status.computeMilestones([], undefined, { base: "/d/x", now, firstDone }));
+  assert.equal(quiet.google.state, "progress");
+  assert.match(quiet.google.headline, /Quiet on Google/);
+  assert.equal(quiet.google.action, undefined, "no 'verify in Search Console' for a site that was already on Google");
+  assert.equal(quiet.tracking.state, "todo");
+  assert.match(quiet.tracking.detail, /then stopped/);
+  assert.equal(quiet.launch.action?.href, "/d/x/launch");
+  assert.equal(byId(status.computeMilestones([], undefined, { base: "/d/x", now })).google.headline, "Get on Google", "never green: the first-time to-do");
+  // Live evidence wins, and only milestones without a saved time are reported as new.
+  const hits = [{ kind: "view", ts: now - 864e5, host: "a.example", path: "/", src: { type: "search", name: "Google" } }];
+  const live = status.computeMilestones(hits, undefined, { base: "/d/x", now, firstDone });
+  assert.equal(byId(live).google.state, "done");
+  assert.deepEqual(status.newlyDone(live, firstDone), []);
+  assert.deepEqual(status.newlyDone(live, {}).sort(), ["google", "tracking"]);
+});
+
+await check("Google and Bing milestones count the owner's confirmation and IndexNow, never claim what Gotmar can't see", () => {
+  const byId = (ms) => Object.fromEntries(ms.map((m) => [m.id, m]));
+  const none = byId(status.computeMilestones([], undefined, {}));
+  assert.doesNotMatch(none.google.detail, /agent added/i, "the tag may not be there yet");
+  assert.equal(none.bing.state, "todo");
+  const confirmed = byId(status.computeMilestones([], undefined, { googleConfirmed: true, bingConfirmed: true }));
+  assert.equal(confirmed.google.headline, "Verified with Google");
+  assert.equal(confirmed.bing.headline, "Added to Bing");
+  assert.equal(confirmed.bing.action, undefined);
+  const sent = byId(status.computeMilestones([], undefined, { indexNowSent: true }));
+  assert.equal(sent.bing.state, "progress");
+  assert.equal(sent.bing.action?.href.includes("bing.com"), true, "still points to Webmaster Tools");
+  const opts = status.milestoneOptions({ googleConfirmedAt: "x", indexNow: { ok: true } }, "/d/k", 5);
+  assert.deepEqual([opts.base, opts.now, opts.googleConfirmed, opts.bingConfirmed, opts.indexNowSent], ["/d/k", 5, true, false, true]);
+});
+
+await check("a community reply link isn't also credited to the launch channel for that site", () => {
+  const now = Date.UTC(2026, 11, 7);
+  const view = (utm) => ({ kind: "view", ts: now - 1000, host: "a.example", path: "/", src: { type: "social", name: "Reddit" }, utm });
+  const hits = [view({ source: "reddit.com", medium: "community" }), view({ source: "reddit.com", medium: "launch" })];
+  const reddit = status.launchVisits(hits, now).find((r) => r.channel.sourceNames.includes("Reddit"));
+  assert.equal(reddit.visits, 1);
+});
+
+await check("audits read at most 5 MB of any response, so an endless body can't exhaust memory", async () => {
+  const { readText, MAX_BODY_BYTES } = globalThis.__gotmarAudit;
+  let pulled = 0;
+  const endless = new ReadableStream({
+    pull(controller) {
+      pulled++;
+      controller.enqueue(new Uint8Array(1 << 20).fill(97));
+    },
+  });
+  const text = await readText(new Response(endless));
+  assert.equal(text.length, MAX_BODY_BYTES);
+  assert.ok(pulled < 10, `stopped reading (pulled ${pulled} MB)`);
+  assert.equal(await readText(new Response("<html>ok</html>")), "<html>ok</html>");
+  assert.equal(await readText(new Response("héllo wörld"), 6), "héllo", "cut on a byte limit, not mid-character garbage at the start");
+});
+
+const cliUtil = await import(new URL("../packages/cli/dist/util.js", import.meta.url).href);
+await check("gotmar CLI reads .env.local values without stray spaces or quotes", () => {
+  const dir = mkdtempSync(join(tmpdir(), "gotmar-env-"));
+  writeFileSync(join(dir, ".env.local"), 'A=one \r\nB = "two" \nC=\'three\'\n');
+  assert.equal(cliUtil.readEnvValue(dir, "A"), "one");
+  assert.equal(cliUtil.readEnvValue(dir, "B"), "two");
+  assert.equal(cliUtil.readEnvValue(dir, "C"), "three");
+  assert.equal(cliUtil.readEnvValue(dir, "D"), null);
+  rmSync(dir, { recursive: true, force: true });
 });
 
 console.log(`\n${passed} server checks passed`);

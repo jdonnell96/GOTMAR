@@ -27,6 +27,13 @@ export interface Site {
    * origin. Never taken from hits, which anyone with the public site key can send.
    */
   siteUrl?: string;
+  /**
+   * Who set siteUrl: the owner in Settings (never overwritten by init), gotmar init (updated by the next
+   * init), or an audit (only fills a blank). Unset on older sites: treated as the owner's, to be safe.
+   */
+  siteUrlSetBy?: "owner" | "init" | "audit";
+  /** Who set each profile field. gotmar init refreshes its own fields; the owner's Settings edits stay. */
+  profileSetBy?: Partial<Record<keyof SiteProfile, "owner" | "init">>;
   /** Account that owns the site (Clerk user id, or a dev_ id locally). Unset: private link only. */
   ownerId?: string;
   /** Where the Monday note goes. Set when the owner adds the site to their account. */
@@ -44,14 +51,28 @@ export interface Site {
   indexNow?: IndexNowResult;
   /** The owner said the site is verified with Google some way Gotmar can't see (DNS, Analytics). */
   googleConfirmedAt?: string;
+  /**
+   * The owner said the site is in Bing Webmaster Tools. Importing from Search Console (what GOTMAR.md
+   * recommends) adds no tag to the page, so the audit can't see it: only the owner can say so.
+   */
+  bingConfirmedAt?: string;
   /** When Gotmar started its automatic first audit and Bing submission (ISO). Runs once. */
   autoSetupAt?: string;
   /** Weekly job bookkeeping (ISO timestamps). */
   lastWeeklyAt?: string;
   lastNoteSentAt?: string;
   lastAudit?: AuditReport;
-  /** The audit before lastAudit, so the note can say what changed. */
+  /** The audit before lastAudit, so Site health can say what changed since the last check. */
   prevAudit?: AuditReport;
+  /**
+   * The issues the last weekly audit found. The Monday note compares the new weekly audit with
+   * these, so "what changed" covers the week even when the dashboard re-checked the site in between.
+   */
+  weeklyIssues?: { at: string; finalUrl: string; issues: AuditReport["issues"] };
+  /** When the dashboard last started a background re-check of a stale audit (ISO). */
+  auditRefreshAt?: string;
+  /** When each status milestone (On Google, Launched…) first turned green (ISO), so a quiet month doesn't undo it. */
+  milestonesDone?: Partial<Record<"google" | "bing" | "ai" | "tracking" | "health" | "launch", string>>;
   /** What the product is and who it's for: drives Community, AI visibility and Content. */
   profile?: SiteProfile;
   /** Manual AI-answer log: ISO week ("2026-W49") -> prompt id -> was the product mentioned. */
@@ -151,12 +172,19 @@ export function siteAddress(site: Pick<Site, "siteUrl" | "lastAudit">): string |
   return cleanSiteUrl(site.siteUrl) ?? cleanSiteUrl(site.lastAudit?.finalUrl);
 }
 
-/** Saves the owner's site address. fillOnly: keep an address that is already set (gotmar init, audits). */
-export async function setSiteUrl(siteKey: string, input: unknown, fillOnly = false): Promise<string | null> {
+/**
+ * Saves the site address. The owner (Settings) always wins; gotmar init replaces an address that init
+ * or an audit set, so a new domain in gotmar.config.json reaches the dashboard; an audit only fills a blank.
+ */
+export async function setSiteUrl(siteKey: string, input: unknown, by: "owner" | "init" | "audit"): Promise<string | null> {
   const url = cleanSiteUrl(input);
   if (!url) return null;
   await updateSite(siteKey, (site) => {
-    if (!fillOnly || !site.siteUrl) site.siteUrl = url;
+    const current = site.siteUrl ? (site.siteUrlSetBy ?? "owner") : null;
+    const replace = by === "owner" || !current || (by === "init" && current !== "owner");
+    if (!replace) return;
+    site.siteUrl = url;
+    site.siteUrlSetBy = by;
   });
   return url;
 }
@@ -166,18 +194,39 @@ export async function updateSite(siteKey: string, change: (site: Site) => void):
   return !!(await backend().updateSite<Site, void>(siteKey, change));
 }
 
-/** From `gotmar init`: fills profile fields the owner hasn't set; dashboard edits always win. */
+/**
+ * From `gotmar init`: sets each profile field unless the owner edited it in Settings, so re-running init
+ * after the product changes updates the dashboard. Fields from older sites with no record of who set
+ * them are only filled when empty.
+ */
 export async function mergeProfile(siteKey: string, incoming: SiteProfile): Promise<void> {
   if (!Object.keys(incoming).length) return;
-  await updateSite(siteKey, (site) => {
-    const current = site.profile ?? {};
-    const merged: SiteProfile = { ...current };
-    for (const [k, v] of Object.entries(incoming) as Array<[keyof SiteProfile, never]>) {
-      const have = current[k];
-      if (have === undefined || (Array.isArray(have) && !have.length)) merged[k] = v;
-    }
-    site.profile = merged;
-  });
+  await updateSite(siteKey, (site) => applyInitProfile(site, incoming));
+}
+
+export function applyInitProfile(site: Pick<Site, "profile" | "profileSetBy">, incoming: SiteProfile): void {
+  const current = site.profile ?? {};
+  const merged: SiteProfile = { ...current };
+  const setBy = { ...site.profileSetBy };
+  for (const [k, v] of Object.entries(incoming) as Array<[keyof SiteProfile, never]>) {
+    const have = current[k];
+    const empty = have === undefined || (Array.isArray(have) && !have.length);
+    if (setBy[k] === "owner" || (!empty && !setBy[k])) continue;
+    merged[k] = v;
+    setBy[k] = "init";
+  }
+  site.profile = merged;
+  site.profileSetBy = setBy;
+}
+
+/** Settings: the owner saved the profile. Fields they changed (or cleared) are theirs from now on. */
+export function applyOwnerProfile(site: Pick<Site, "profile" | "profileSetBy">, next: SiteProfile): void {
+  const current = site.profile ?? {};
+  const setBy = { ...site.profileSetBy };
+  const keys = new Set([...Object.keys(current), ...Object.keys(next)]) as Set<keyof SiteProfile>;
+  for (const k of keys) if (JSON.stringify(current[k] ?? null) !== JSON.stringify(next[k] ?? null)) setBy[k] = "owner";
+  site.profile = next;
+  site.profileSetBy = setBy;
 }
 
 // ---------------------------------------------------------------- Sites
@@ -214,7 +263,7 @@ export async function registerSite(
     if (ownerId && !existing.ownerId) {
       existing.ownerId = ownerId;
       if (email) existing.ownerEmail = email;
-    } else if (ownerId && email && !existing.ownerEmail) existing.ownerEmail = email;
+    } else if (ownerId && email && existing.ownerId === ownerId) existing.ownerEmail = email; // follows the account's current email
     return "exists";
   });
   // Insert failed but the key isn't there: the dashboard key is already used by another site.
@@ -338,4 +387,15 @@ export async function joinWaitlist(entry: Omit<WaitlistEntry, "joinedAt">): Prom
     list.push({ ...entry, email, joinedAt: new Date().toISOString() });
     return "added";
   });
+}
+
+/**
+ * Audit issues the owner has already dealt with in a way the audit can't see (Search Console verified by
+ * DNS, Bing imported from Search Console). Hidden from the dashboard's report and agent prompt.
+ */
+export function settledIssueIds(site: Pick<Site, "googleConfirmedAt" | "bingConfirmedAt">): Set<string> {
+  const ids = new Set<string>();
+  if (site.googleConfirmedAt) ids.add("search-console");
+  if (site.bingConfirmedAt) ids.add("bing-webmaster");
+  return ids;
 }

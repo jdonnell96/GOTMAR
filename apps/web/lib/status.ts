@@ -6,7 +6,7 @@
  * Every milestone that isn't done says what happens next and, where it's the owner's job, links to it.
  */
 import { LAUNCH_CHANNELS, LINKS, type AuditReport, type LaunchChannel } from "@gotmar/audit";
-import type { StoredHit } from "./store";
+import type { Site, StoredHit } from "./store";
 
 export type MilestoneState = "done" | "progress" | "todo";
 
@@ -26,8 +26,50 @@ const plural = (n: number, word: string) => `${n.toLocaleString("en-US")} ${word
 /** Owner-only links (Search Console, Bing) the audit reports as human steps. */
 const HUMAN_STEP_IDS = /search-console|bing/;
 
-/** `base` is the dashboard path ("/d/<key>"); actions link to its Site health and Launch pages. */
-export function computeMilestones(hits: StoredHit[], audit: AuditReport | undefined, base = "", now = Date.now()): Milestone[] {
+export type MilestoneId = Milestone["id"];
+
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { day: "numeric", month: "short", timeZone: "UTC" });
+
+/**
+ * A milestone that was green before but has no evidence in the last 28 days. Being on Google doesn't
+ * stop because a month was quiet, so it shows as "quiet lately" with the date it first happened,
+ * instead of falling back to the first-time to-do (which would tell the owner to set it up again).
+ * Tracking is the exception: no visits for 28 days after visits did arrive usually means it broke.
+ */
+function quietSince(m: Milestone, firstAt: string | undefined): Milestone {
+  if (m.state === "done" || !firstAt || m.id === "health") return m;
+  const since = shortDate(firstAt);
+  const quiet: Partial<Record<MilestoneId, Pick<Milestone, "short" | "headline" | "detail">>> = {
+    google: { short: "Google, quiet", headline: "Quiet on Google lately", detail: `No visits from Google search in 28 days (first seen ${since}).` },
+    bing: { short: "Bing, quiet", headline: "Quiet on Bing lately", detail: `No visits from Bing or DuckDuckGo in 28 days (first seen ${since}).` },
+    ai: { short: "AI, quiet", headline: "No AI referrals lately", detail: `No visits from AI assistants in 28 days (first seen ${since}).` },
+    launch: { short: "Launch, quiet", headline: "Launch traffic has gone quiet", detail: `No visits from launch links in 28 days (first seen ${since}). Time for another post?` },
+    tracking: { short: "Tracking?", headline: "No visits in 28 days", detail: `Visits were counted from ${since}, then stopped. Check that the gotmar(...) line is still in proxy.ts and deployed.` },
+  };
+  const q = quiet[m.id];
+  if (!q) return m;
+  // Only the launch plan is worth a button here: the set-up actions (verify, run an audit) were done long ago.
+  return { ...m, ...q, state: m.id === "tracking" ? "todo" : "progress", action: m.id === "launch" ? m.action : undefined };
+}
+
+/**
+ * `base` is the dashboard path ("/d/<key>"); actions link to its Site health and Launch pages.
+ * `firstDone` holds when each milestone first turned green (Site.milestonesDone).
+ */
+export interface MilestoneOptions {
+  base?: string;
+  now?: number;
+  firstDone?: Partial<Record<MilestoneId, string>>;
+  /** The owner said they verified with Google another way (Site.googleConfirmedAt). */
+  googleConfirmed?: boolean;
+  /** The owner said the site is in Bing Webmaster Tools (Site.bingConfirmedAt). */
+  bingConfirmed?: boolean;
+  /** Pages were sent through IndexNow at least once (Site.indexNow.ok). */
+  indexNowSent?: boolean;
+}
+
+export function computeMilestones(hits: StoredHit[], audit: AuditReport | undefined, opts: MilestoneOptions = {}): Milestone[] {
+  const { base = "", now = Date.now(), firstDone = {}, googleConfirmed = false, bingConfirmed = false, indexNowSent = false } = opts;
   const since = now - 28 * DAY;
   let views = 0;
   let uiEvents = 0;
@@ -68,9 +110,9 @@ export function computeMilestones(hits: StoredHit[], audit: AuditReport | undefi
       state: "progress",
       headline: "Google is reading your site",
       detail: `Googlebot fetched ${plural(googlebot, "page")}. Search visits usually follow within a few weeks.`,
-      action: facts?.googleVerification ? undefined : { label: "Verify in Search Console", href: LINKS.searchConsole, external: true },
+      action: facts?.googleVerification || googleConfirmed ? undefined : { label: "Verify in Search Console", href: LINKS.searchConsole, external: true },
     });
-  } else if (facts?.googleVerification) {
+  } else if (facts?.googleVerification || googleConfirmed) {
     out.push({
       id: "google",
       short: "Google verified",
@@ -85,7 +127,7 @@ export function computeMilestones(hits: StoredHit[], audit: AuditReport | undefi
       short: "Google",
       state: "todo",
       headline: "Get on Google",
-      detail: "Your agent added the verification tag and sitemap. Verify the site and submit the sitemap: about 2 minutes.",
+      detail: "Only you can do this, in your own Google account: verify the site and submit sitemap.xml. About 2 minutes.",
       action: { label: "Verify in Search Console", href: LINKS.searchConsole, external: true },
     });
   }
@@ -95,15 +137,19 @@ export function computeMilestones(hits: StoredHit[], audit: AuditReport | undefi
   const bingbot = botReads.get("Bingbot") ?? 0;
   if (bingVisits) {
     out.push({ id: "bing", short: "On Bing", state: "done", headline: "You’re on Bing", detail: `${plural(bingVisits, "visit")} from Bing and DuckDuckGo in the last 28 days.` });
-  } else if (bingbot || facts?.bingVerification) {
+  } else if (bingbot || facts?.bingVerification || bingConfirmed || indexNowSent) {
+    const inBing = !!facts?.bingVerification || bingConfirmed;
     out.push({
       id: "bing",
-      short: "Bing crawling",
+      short: bingbot ? "Bing crawling" : inBing ? "Bing added" : "Sent to Bing",
       state: "progress",
-      headline: bingbot ? "Bing is reading your site" : "Verified with Bing",
+      headline: bingbot ? "Bing is reading your site" : inBing ? "Added to Bing" : "Pages sent to Bing",
       detail: bingbot
         ? `Bingbot fetched ${plural(bingbot, "page")}. Bing’s index also feeds DuckDuckGo and Copilot.`
-        : "Bing’s index also feeds DuckDuckGo and Copilot. Run `npx gotmar indexnow` after each deploy.",
+        : inBing
+          ? "Bing’s index also feeds DuckDuckGo and Copilot. Waiting for Bingbot’s first visit."
+          : "Your pages went to Bing through IndexNow. Import the site into Bing Webmaster Tools to see how it’s doing.",
+      action: inBing ? undefined : { label: "Open Bing Webmaster Tools", href: LINKS.bingWebmaster, external: true },
     });
   } else {
     out.push({
@@ -198,14 +244,23 @@ export function computeMilestones(hits: StoredHit[], audit: AuditReport | undefi
     );
   }
   out.push(launchMilestone(hits, base, now));
-  return out;
+  return out.map((m) => quietSince(m, firstDone[m.id]));
 }
 
-/** Visits per launch channel in the window, from utm_source or referrer (see LaunchChannel.sourceNames). */
+/** Milestones green now that have no first-green time saved yet: the dashboard stores these. */
+export function newlyDone(milestones: Milestone[], firstDone: Partial<Record<MilestoneId, string>> = {}): MilestoneId[] {
+  return milestones.filter((m) => m.state === "done" && !firstDone[m.id]).map((m) => m.id);
+}
+
+/** Visits per launch channel in the window, from utm_source or referrer (see LaunchChannel.sourceNames), minus community reply links. */
 export function launchVisits(hits: StoredHit[], now = Date.now()): Array<{ channel: LaunchChannel; visits: number }> {
   const since = now - 28 * DAY;
   const bySource = new Map<string, number>();
-  for (const h of hits) if (h.kind === "view" && h.ts >= since && h.src) bySource.set(h.src.name, (bySource.get(h.src.name) ?? 0) + 1);
+  for (const h of hits) {
+    // Community reply links (utm_medium=community) are credited on the Community page, not to a launch.
+    if (h.kind !== "view" || h.ts < since || !h.src || h.utm?.medium?.toLowerCase() === "community") continue;
+    bySource.set(h.src.name, (bySource.get(h.src.name) ?? 0) + 1);
+  }
   return LAUNCH_CHANNELS.map((channel) => ({ channel, visits: channel.sourceNames.reduce((sum, n) => sum + (bySource.get(n) ?? 0), 0) }));
 }
 
@@ -237,4 +292,20 @@ function launchMilestone(hits: StoredHit[], base: string, now: number): Mileston
 
 export function nextStep(milestones: Milestone[]): Milestone | null {
   return milestones.find((m) => m.state === "todo" && m.action) ?? milestones.find((m) => m.state === "todo") ?? null;
+}
+
+/** The milestone options a saved site supplies. */
+export function milestoneOptions(
+  site: Pick<Site, "milestonesDone" | "googleConfirmedAt" | "bingConfirmedAt" | "indexNow">,
+  base: string,
+  now = Date.now(),
+): MilestoneOptions {
+  return {
+    base,
+    now,
+    firstDone: site.milestonesDone,
+    googleConfirmed: !!site.googleConfirmedAt,
+    bingConfirmed: !!site.bingConfirmedAt,
+    indexNowSent: !!site.indexNow?.ok,
+  };
 }

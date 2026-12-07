@@ -9,7 +9,7 @@ import { siteForKey } from "@/lib/access";
 import { allowRequest } from "@/lib/limits";
 import { isoWeek } from "@/lib/dashboard";
 import { aiPrompts, listings } from "@/lib/grow";
-import { cleanProfile, saveLastAudit, setSiteUrl, siteAddress, updateSite } from "@/lib/store";
+import { applyOwnerProfile, cleanProfile, saveLastAudit, setSiteUrl, siteAddress, updateSite } from "@/lib/store";
 
 const refresh = (key: string) => revalidatePath(`/d/${key}`, "layout");
 
@@ -31,7 +31,7 @@ export async function runSiteAudit(formData: FormData): Promise<void> {
   }
   await saveLastAudit(site.siteKey, report);
   // The owner chose this URL, so it can be the site address if none is set yet.
-  await setSiteUrl(site.siteKey, report.finalUrl, true);
+  await setSiteUrl(site.siteKey, report.finalUrl, "audit");
   refresh(key);
 }
 
@@ -61,7 +61,7 @@ export async function saveProfile(formData: FormData): Promise<void> {
       site.name = name;
       site.nameSet = true;
     }
-    site.profile = profile;
+    applyOwnerProfile(site, profile);
   });
   refresh(key);
   redirect(`/d/${key}/settings?saved=1`);
@@ -115,6 +115,17 @@ export async function confirmGoogle(formData: FormData): Promise<void> {
   refresh(key);
 }
 
+/** Site health: the owner added the site to Bing Webmaster Tools (an import from Search Console leaves no tag to find). */
+export async function confirmBing(formData: FormData): Promise<void> {
+  const key = String(formData.get("key") ?? "");
+  const access = await siteForKey(key);
+  if (!access) return;
+  await updateSite(access.site.siteKey, (site) => {
+    site.bingConfirmedAt ??= new Date().toISOString();
+  });
+  refresh(key);
+}
+
 /** Settings: turn the Monday note email on or off. */
 export async function setNoteEmail(formData: FormData): Promise<void> {
   const key = String(formData.get("key") ?? "");
@@ -162,7 +173,7 @@ export async function saveSiteUrl(formData: FormData): Promise<void> {
   const key = String(formData.get("key") ?? "");
   const access = await siteForKey(key);
   if (!access) return;
-  const saved = await setSiteUrl(access.site.siteKey, formData.get("siteUrl"));
+  const saved = await setSiteUrl(access.site.siteKey, formData.get("siteUrl"), "owner");
   refresh(key);
   redirect(`/d/${key}/settings?${saved ? "saved=url" : "error=url"}`);
 }

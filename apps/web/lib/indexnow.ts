@@ -9,6 +9,8 @@
  * The key is public by design (IndexNow fetches the same file to check it), and every request here
  * goes through the SSRF-guarded fetch. Google doesn't use IndexNow: that stays a Search Console step.
  */
+import { readText } from "@gotmar/audit";
+
 export interface IndexNowResult {
   /** ISO time of the attempt. */
   at: string;
@@ -30,7 +32,7 @@ async function text(fetcher: typeof fetch, url: string): Promise<string | null> 
   try {
     const res = await fetcher(url, { signal: AbortSignal.timeout(10_000), headers: { "user-agent": "Mozilla/5.0 (compatible; GotmarAudit/0.1; +https://getgotmar.com/bot)" } });
     if (!res.ok) return null;
-    return (await res.text()).slice(0, MAX_BYTES);
+    return await readText(res, MAX_BYTES);
   } catch {
     return null;
   }

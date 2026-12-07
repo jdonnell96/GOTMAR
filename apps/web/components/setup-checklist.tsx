@@ -6,7 +6,7 @@ import { StateIcon } from "@/components/status-strip";
 import { SubmitButton } from "@/components/submit-button";
 import type { Setup, SetupStep } from "@/lib/setup";
 
-function RunForm({ step, dashKey, address }: { step: SetupStep; dashKey: string; address: string | null }) {
+function RunForm({ step, dashKey, address, suggested }: { step: SetupStep; dashKey: string; address: string | null; suggested: string | null }) {
   if (!step.run) return null;
   if (step.run.job === "indexnow") {
     if (!address) {
@@ -29,9 +29,22 @@ function RunForm({ step, dashKey, address }: { step: SetupStep; dashKey: string;
       {address ? (
         <input type="hidden" name="url" value={address} />
       ) : (
-        <input className="input" name="url" placeholder="https://yourapp.com" aria-label="Your site's address" inputMode="url" required />
+        <input
+          className="input"
+          name="url"
+          defaultValue={suggested ?? undefined}
+          placeholder="https://yourapp.com"
+          aria-label="Your site's address"
+          inputMode="url"
+          required
+        />
       )}
       <SubmitButton pending="Checking… about 30 seconds">{step.run.label}</SubmitButton>
+      {!address && suggested ? (
+        <p className="muted field-hint" style={{ margin: 0, flexBasis: "100%" }}>
+          Filled in from where your visits came from. Check it&rsquo;s your site: checking it also saves it as your site&rsquo;s address.
+        </p>
+      ) : null}
     </form>
   );
 }
@@ -41,7 +54,18 @@ function RunForm({ step, dashKey, address }: { step: SetupStep; dashKey: string;
  * they happened, the current step shows what to do (with something to copy or one button), and
  * later steps stay collapsed. Disappears once every step is done.
  */
-export function SetupChecklist({ setup, dashKey, address }: { setup: Setup; dashKey: string; address: string | null }) {
+export function SetupChecklist({
+  setup,
+  dashKey,
+  address,
+  suggested = null,
+}: {
+  setup: Setup;
+  dashKey: string;
+  address: string | null;
+  /** The host visits arrive on, as an address the owner can confirm when none is saved yet. */
+  suggested?: string | null;
+}) {
   const { steps, current, doneCount } = setup;
   if (!current) return null;
   return (
@@ -112,7 +136,7 @@ export function SetupChecklist({ setup, dashKey, address }: { setup: Setup; dash
                           {step.link.external ? " ↗" : " →"}
                         </a>
                       ) : null}
-                      <RunForm step={step} dashKey={dashKey} address={address} />
+                      <RunForm step={step} dashKey={dashKey} address={address} suggested={suggested} />
                       {step.confirm ? (
                         <form action={confirmGoogle}>
                           <input type="hidden" name="key" value={dashKey} />

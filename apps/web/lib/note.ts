@@ -27,7 +27,8 @@ export function buildMondayNote(
   siteName: string,
   stats: Stats,
   audit: AuditReport | undefined,
-  prevAudit?: AuditReport,
+  /** What the audit a week ago found: the last weekly audit's issues, or an older full report. */
+  prevAudit?: Pick<AuditReport, "issues">,
 ): MondayNote {
   const p: string[] = [];
 
@@ -47,7 +48,7 @@ export function buildMondayNote(
     } else {
       p.push("Every visit so far was direct (typed in, bookmarked, or the referrer was hidden).");
     }
-    if (stats.topPages[0]) p.push(`Most visited page: ${stats.topPages[0].name} (${stats.topPages[0].count}).`);
+    if (stats.topPages[0]) p.push(`Most visited page over 4 weeks: ${stats.topPages[0].name} (${stats.topPages[0].count}).`);
   }
 
   const aiBots = stats.botsByName.filter((b) => b.type.startsWith("ai"));
@@ -63,7 +64,8 @@ export function buildMondayNote(
     p.push("No AI crawlers have visited yet. That's normal for a new site. Keeping llms.txt and the sitemap live, and getting a few links from other sites, speeds it up.");
   }
   const searchBots = stats.botsByName.filter((b) => b.type === "search");
-  if (searchBots.length) p.push(`Search engines crawled ${plural(searchBots.reduce((s, b) => s + b.count, 0), "page")} (${searchBots.map((b) => b.name).join(", ")}).`);
+  // Counted per request (robots.txt and sitemap fetches included), so "times", not "pages".
+  if (searchBots.length) p.push(`Search engines crawled the site ${plural(searchBots.reduce((s, b) => s + b.count, 0), "time")} in 4 weeks (${searchBots.map((b) => b.name).join(", ")}).`);
 
   const signups = stats.events7.find((e) => e.name === "signup");
   if (signups) p.push(`${plural(signups.count, "new sign-up")} last week.`);
@@ -77,13 +79,13 @@ export function buildMondayNote(
     );
   }
 
-  // What changed since the previous audit of the same URL.
+  // What changed since last week's audit of the same address (see weekBaseline).
   const fresh = audit && prevAudit ? newIssues(prevAudit, audit).filter((i) => i.severity !== "info" && !UNSCORED.has(i.id)) : [];
   const fixed = audit && prevAudit ? newIssues(audit, prevAudit).filter((i) => i.severity !== "info" && !UNSCORED.has(i.id)) : [];
   if (fresh.length) {
-    p.push(`Since the last audit, ${plural(fresh.length, "new problem")}: ${fresh.map((i) => i.title).join("; ")}.`);
+    p.push(`Since last week's check, ${plural(fresh.length, "new problem")}: ${fresh.map((i) => i.title).join("; ")}.`);
   }
-  if (fixed.length && !fresh.length) p.push(`Since the last audit, ${plural(fixed.length, "problem")} fixed and nothing new broke.`);
+  if (fixed.length && !fresh.length) p.push(`Since last week's check, ${plural(fixed.length, "problem")} fixed and nothing new broke.`);
   if (audit?.facts?.pagesCrawled) {
     p.push(`The last audit checked ${plural(audit.facts.pagesCrawled, "page")} and scored ${audit.score}/100 (${audit.grade}).`);
   }

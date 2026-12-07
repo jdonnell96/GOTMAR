@@ -3,9 +3,9 @@ import { AuditReportView } from "@/components/audit-report";
 import { PageHead } from "@/components/dash-bits";
 import { LocalTime } from "@/components/live";
 import { SubmitButton } from "@/components/submit-button";
-import { siteAddress } from "@/lib/store";
+import { settledIssueIds, siteAddress } from "@/lib/store";
 import { loadDashboard, plural } from "@/lib/dashboard";
-import { runSiteAudit, sendToBing } from "../actions";
+import { confirmBing, confirmGoogle, runSiteAudit, sendToBing } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -20,9 +20,23 @@ export default async function Health({ params, searchParams }: { params: Promise
   const sent = site.indexNow;
   const auditedAt = audit ? Date.parse(audit.fetchedAt) : NaN;
   const firstHitAt = site.firstHitAt ? Date.parse(site.firstHitAt) : NaN;
+  // Steps the owner told us they've done (DNS verification, Bing import) leave no trace the audit can see.
+  const settled = settledIssueIds(site);
+  const shownAudit = audit ? { ...audit, issues: audit.issues.filter((i) => !settled.has(i.id)) } : undefined;
+  const googleDone = !!facts?.googleVerification || !!site.googleConfirmedAt;
+  const bingDone = !!facts?.bingVerification || !!site.bingConfirmedAt;
   const regressions = audit && site.prevAudit ? newIssues(site.prevAudit, audit).filter((i) => i.severity !== "info") : [];
 
-  const checklist: Array<{ done: boolean; label: React.ReactNode; at?: number }> = [
+  const confirm = (action: (f: FormData) => Promise<void>) => (
+    <form action={action} style={{ marginLeft: "auto" }}>
+      <input type="hidden" name="key" value={key} />
+      <button className="linklike" type="submit" style={{ fontSize: "0.85rem" }}>
+        I&rsquo;ve done this
+      </button>
+    </form>
+  );
+
+  const checklist: Array<{ done: boolean; label: React.ReactNode; at?: number; confirm?: React.ReactNode }> = [
     { done: hits.some((h) => h.kind !== "event"), label: "Tracking is receiving visits", at: Number.isFinite(firstHitAt) ? firstHitAt : undefined },
     { done: !!facts?.sitemap.found, label: "Sitemap is live" },
     { done: !!facts?.robotsTxt.found, label: "robots.txt is live" },
@@ -35,19 +49,23 @@ export default async function Health({ params, searchParams }: { params: Promise
       at: sent?.ok ? Date.parse(sent.at) || undefined : undefined,
     },
     {
-      done: !!facts?.googleVerification,
+      done: googleDone,
       label: (
         <>
           Verified in{" "}
           <a href={LINKS.searchConsole} target="_blank" rel="noreferrer">
             Google Search Console
           </a>{" "}
-          and sitemap submitted <span className="tag">you</span>
+          <span className="tag">you</span>
         </>
       ),
+      at: !facts?.googleVerification && site.googleConfirmedAt ? Date.parse(site.googleConfirmedAt) || undefined : undefined,
+      confirm: googleDone ? undefined : confirm(confirmGoogle),
     },
     {
-      done: !!facts?.bingVerification,
+      done: bingDone,
+      at: !facts?.bingVerification && site.bingConfirmedAt ? Date.parse(site.bingConfirmedAt) || undefined : undefined,
+      confirm: bingDone ? undefined : confirm(confirmBing),
       label: (
         <>
           Imported into{" "}
@@ -72,6 +90,7 @@ export default async function Health({ params, searchParams }: { params: Promise
               <li key={i}>
                 <span className={`check ${item.done ? "done" : "todo"}`}>{item.done ? "✓" : ""}</span>
                 <span>{item.label}</span>
+                {item.confirm}
                 {item.done && item.at ? (
                   <span className="setup-when" style={{ marginLeft: "auto", textAlign: "right" }}>
                     <LocalTime ts={item.at} />
@@ -92,7 +111,7 @@ export default async function Health({ params, searchParams }: { params: Promise
           <h3>Fixing things</h3>
           <p>
             Copy a fix into your coding agent, deploy, then re-run the audit. To stop a broken page reaching production, add the free
-            preview check: <code>npx gotmar ci</code>.
+            preview check: <code>npx gotmar ci</code>. It also tells Bing about new pages after each production deploy.
           </p>
           <h3 style={{ marginTop: 18 }}>Tell Bing what changed</h3>
           {sent?.ok ? (
@@ -100,7 +119,8 @@ export default async function Health({ params, searchParams }: { params: Promise
               <span className="check done" style={{ display: "inline-grid", verticalAlign: "-4px", marginRight: 8 }}>
                 ✓
               </span>
-              {plural(sent.urls ?? 0, "page")} sent <LocalTime ts={Date.parse(sent.at)} />. Send again after each deploy.
+              {plural(sent.urls ?? 0, "page")} sent <LocalTime ts={Date.parse(sent.at)} />. Send again after you add pages, or let{" "}
+              <code>npx gotmar ci</code> do it on every production deploy.
             </p>
           ) : sent?.message ? (
             <div className="callout" role="alert">
@@ -166,7 +186,11 @@ export default async function Health({ params, searchParams }: { params: Promise
             </ul>
           </div>
         ) : null}
-        {audit ? <AuditReportView report={audit} compact /> : <p className="muted">No audit yet. Run one now; after that Gotmar re-checks your site every week and the Monday note says what changed.</p>}
+        {shownAudit ? (
+          <AuditReportView report={shownAudit} compact />
+        ) : (
+          <p className="muted">No audit yet. Run one now; after that Gotmar re-checks your site each day you open the dashboard and every Monday, and the Monday note says what changed.</p>
+        )}
       </div>
     </main>
   );

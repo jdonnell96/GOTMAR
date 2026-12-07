@@ -1,3 +1,4 @@
+import { LAUNCH_CHANNELS } from "@gotmar/audit";
 import Link from "next/link";
 import { gotmarJsonLd } from "@gotmar/next";
 import { CopyButton } from "@/components/copy-button";
@@ -31,7 +32,7 @@ const FEATURES: Array<{ task: string; how: string; plan: "Free" | "Pro (soon)" }
   { task: "Know who visits and from where", how: "One line in proxy.ts counts visits, sources and sign-ups on your server. No cookies and no visitor IDs. Add one small component if you also want clicks and scroll depth.", plan: "Free" },
   { task: "Show up in ChatGPT, Claude and Perplexity", how: "llms.txt, structured data and server-rendered content, plus a log of which AI crawlers read your site and how many people they send.", plan: "Free" },
   { task: "A weekly check of your live site", how: "Every week Gotmar re-reads your site as a crawler would. Each problem comes with the fix written as a prompt for your agent.", plan: "Free" },
-  { task: "A launch plan with tracked links", how: "13 places to launch and a tracked link for each, so you can see which one actually sent people. You post; Gotmar counts.", plan: "Free" },
+  { task: "A launch plan with tracked links", how: `${LAUNCH_CHANNELS.length} places to launch and a tracked link for each, so you can see which one actually sent people. You post; Gotmar counts.`, plan: "Free" },
   { task: "The Monday note", how: "One short email a week: who found you, what changed, and the one thing to fix next.", plan: "Free" },
   { task: "Research search terms and competitors", how: "Keyword volumes, difficulty, the questions people ask, and who ranks today.", plan: "Pro (soon)" },
   { task: "Blog briefs that rank", how: "A brief per post. Your agent drafts it, you approve it. One a week, never mass-produced.", plan: "Pro (soon)" },
@@ -64,7 +65,7 @@ const FAQ: Array<{ q: string; a: string }> = [
   },
   {
     q: "What do you collect about my visitors?",
-    a: "Counts, not people: the page, the referring site, campaign tags, country and device type. No cookie, no browser storage, no visitor ID and no IP address. Whether you need a consent banner depends on the laws that apply to you, so check with your own adviser.",
+    a: "Counts, not people: the page, the referring site, campaign tags, country and device type, plus, if you add the optional script, which named buttons were clicked and how far pages were scrolled, in aggregate. No cookie, no browser storage, no visitor ID and no IP address. Whether you need a consent banner depends on the laws that apply to you, so check with your own adviser.",
   },
   {
     q: "Is it really free?",
@@ -211,7 +212,8 @@ export default function Home() {
             <div>
               <h3>Gotmar takes it from there</h3>
               <p>
-                When your first visitor arrives, Gotmar checks your live site and sends your pages to Bing by itself. Each step on your
+                Once your first visitor arrives and Gotmar knows your address, it checks your live site and sends your pages to Bing by
+                itself, within a day. Each step on your
                 dashboard gets a green tick and a time. The only thing left for you is two minutes in Google Search Console.
               </p>
             </div>

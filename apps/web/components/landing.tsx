@@ -2,6 +2,7 @@
  * Illustrations for the marketing pages. Everything here is sample data, labelled "Example" where
  * it's shown: the real versions are computed from a site's own traffic and audit.
  */
+import { LAUNCH_CHANNELS } from "@gotmar/audit";
 import { StateIcon } from "@/components/status-strip";
 
 const HERO_STEPS: Array<{ text: string; when?: string; state: "done" | "progress" | "todo"; hint?: string }> = [
@@ -140,7 +141,7 @@ export function ExampleDashboard() {
       <div className="bento-card span-2">
         <div className="bento-head">
           <h3>Launch plan</h3>
-          <span className="muted">2 of 13 live</span>
+          <span className="muted">2 of {LAUNCH_CHANNELS.length} live</span>
         </div>
         <ul className="bento-list">
           {LAUNCHES.map((l) => (

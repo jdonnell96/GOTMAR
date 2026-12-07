@@ -118,7 +118,7 @@ export default async function Community({ params }: { params: Promise<{ key: str
           {siteUrl ? (
             <ul className="plain-list compact">
               {COMMUNITY_SOURCES.map((c) => {
-                const visits = viewsFromSource(hits, [c.name]);
+                const visits = viewsFromSource(hits, [c.name], { community: true });
                 const link = communityLink(siteUrl, c.source);
                 return (
                   <li key={c.name} className="spread" style={{ gap: 8 }}>

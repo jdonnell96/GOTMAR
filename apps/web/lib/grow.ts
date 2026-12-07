@@ -219,7 +219,7 @@ export function listings(site: Site): Listing[] {
       url: `https://github.com/search?q=${enc(`awesome ${category}`)}&type=repositories&s=stars&o=desc`,
       what: "Curated lists that take pull requests. Add one line in the list's format, only where you genuinely fit.",
       check: "Follow each list's CONTRIBUTING rules; many only accept open-source or free tools.",
-      sourceNames: ["GitHub"],
+      // No sourceNames: any GitHub referral (your own repo, an issue) would tick it. Tick it by hand.
     },
     {
       id: "newsletters",

@@ -55,7 +55,7 @@ export function readEnvValue(dir: string, key: string): string | null {
   if (!existsSync(path)) return null;
   for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
     const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
-    if (m && m[1] === key) return m[2].replace(/^["']|["']$/g, "");
+    if (m && m[1] === key) return m[2].trim().replace(/^["']|["']$/g, "").trim();
   }
   return null;
 }

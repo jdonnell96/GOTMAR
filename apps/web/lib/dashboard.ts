@@ -1,10 +1,11 @@
 /**
  * Shared by every page under /d/<key>: access check, the last 28 days of hits, and small helpers.
  */
+import { after } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { siteForKey } from "./access";
 import { currentViewer, signInPath } from "./auth";
-import { readHits, SITE_KEY_RE, type SiteProfile, type StoredHit } from "./store";
+import { readHits, SITE_KEY_RE, updateSite, type SiteProfile, type StoredHit } from "./store";
 
 export const DAY = 24 * 60 * 60 * 1000;
 
@@ -15,7 +16,17 @@ export async function loadDashboard(key: string) {
     if (SITE_KEY_RE.test(key) && !(await currentViewer())) redirect(signInPath(`/d/${key}`));
     notFound();
   }
-  const hits = await readHits(access.site.siteKey, Date.now() - 28 * DAY);
+  const { site, viewer } = access;
+  // The Monday note goes to the owner's account email: follow it when they change it in their account.
+  const email = viewer?.email?.trim();
+  if (viewer && site.ownerId === viewer.id && email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email !== site.ownerEmail) {
+    after(() =>
+      updateSite(site.siteKey, (s) => {
+        if (s.ownerId === viewer.id) s.ownerEmail = email.slice(0, 254);
+      }).catch(() => undefined),
+    );
+  }
+  const hits = await readHits(site.siteKey, Date.now() - 28 * DAY);
   return { ...access, hits };
 }
 
@@ -38,12 +49,24 @@ export function viewsUnder(hits: StoredHit[], path: string): number {
   return n;
 }
 
-/** Page views that arrived with this utm_source / source name. */
-export function viewsFromSource(hits: StoredHit[], names: string[]): number {
+/**
+ * Page views that arrived with this utm_source / source name. Reply links from the Community page carry
+ * utm_medium=community, so `community: true` counts only those and `community: false` leaves them out:
+ * a visit from a Reddit reply then isn't also credited to the Reddit launch post.
+ */
+export function viewsFromSource(hits: StoredHit[], names: string[], opts: { community?: boolean } = {}): number {
   const want = new Set(names.map((n) => n.toLowerCase()));
   let n = 0;
-  for (const h of hits) if (h.kind === "view" && h.src && want.has(h.src.name.toLowerCase())) n++;
+  for (const h of hits) {
+    if (h.kind !== "view" || !h.src || !want.has(h.src.name.toLowerCase())) continue;
+    if (opts.community !== undefined && isCommunityVisit(h) !== opts.community) continue;
+    n++;
+  }
   return n;
+}
+
+export function isCommunityVisit(h: Extract<StoredHit, { kind: "view" }>): boolean {
+  return h.utm?.medium?.toLowerCase() === "community";
 }
 
 /** Profile fields that the Community, AI visibility and Content pages need. */

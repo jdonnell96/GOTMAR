@@ -2,7 +2,7 @@ import { CopyButton } from "@/components/copy-button";
 import { PageHead } from "@/components/dash-bits";
 import { loadDashboard } from "@/lib/dashboard";
 import { computeStats } from "@/lib/stats";
-import { siteAddress } from "@/lib/store";
+import { cleanSiteUrl, siteAddress } from "@/lib/store";
 import Link from "next/link";
 import { saveProfile, saveSiteUrl, setNoteEmail, setPrivateLink } from "../actions";
 
@@ -34,6 +34,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
   const address = siteAddress(site);
   // A hint only: hit hosts can be sent by anyone with the public site key, so the owner confirms it.
   const seenHost = address ? null : computeStats(hits).seenHost;
+  const suggested = seenHost ? cleanSiteUrl(`https://${seenHost}`) : null;
   const p = site.profile ?? {};
 
   return (
@@ -65,7 +66,10 @@ export default async function Settings({ params, searchParams }: { params: Promi
         <input type="hidden" name="key" value={key} />
         <h3 style={{ margin: 0 }}>Site address</h3>
         <label>
-          Your live site <span className="muted field-hint">Used for the click map, tracked launch links and the weekly audit.</span>
+          Your live site{" "}
+          <span className="muted field-hint">
+            Used for the click map, tracked launch links and the weekly audit. Once saved here, <code>gotmar init</code> won&rsquo;t change it.
+          </span>
           <input
             type="text"
             name="siteUrl"
@@ -82,10 +86,24 @@ export default async function Settings({ params, searchParams }: { params: Promi
             Visits so far came from <code>{seenHost}</code>. Check that&rsquo;s yours before using it.
           </p>
         ) : null}
-        <button className="btn btn-primary" type="submit">
-          Save address
-        </button>
+        <div className="setup-actions">
+          <button className="btn btn-primary" type="submit">
+            Save address
+          </button>
+          {suggested ? (
+            // Its own form, so the empty required field above doesn't block it. One click, after the owner has read the host.
+            <button className="btn" type="submit" form="use-seen-host">
+              Use {seenHost}
+            </button>
+          ) : null}
+        </div>
       </form>
+      {suggested ? (
+        <form id="use-seen-host" action={saveSiteUrl} hidden>
+          <input type="hidden" name="key" value={key} />
+          <input type="hidden" name="siteUrl" value={suggested} />
+        </form>
+      ) : null}
 
       <div className="grid settings-grid">
         <form action={saveProfile} className="card waitlist-form profile-form">
@@ -137,7 +155,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
           <pre className="prompt-box">{AGENT_PROMPT}</pre>
           <CopyButton text={AGENT_PROMPT} label="Copy prompt" />
           <p className="muted" style={{ fontSize: "0.85rem", marginTop: 12 }}>
-            Edits made on this page win: <code>gotmar init</code> only fills in fields that are empty here.
+            Running <code>gotmar init</code> again updates the fields it set. Anything you change on this page stays as you wrote it.
           </p>
         </div>
 
@@ -173,7 +191,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
               <input type="hidden" name="key" value={key} />
               <input type="hidden" name="on" value={site.emailOff ? "1" : "0"} />
               <p style={{ margin: 0 }}>
-                {site.emailOff ? "Off." : <>Goes to {noteEmail} every Monday.</>}
+                {site.emailOff ? "Off." : <>Goes to {noteEmail}, your account&rsquo;s email, every Monday.</>}
               </p>
               <button className="btn btn-small" type="submit">
                 {site.emailOff ? "Turn on" : "Turn off"}

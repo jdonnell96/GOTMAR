@@ -116,6 +116,8 @@ export const guardedFetch: typeof fetch = async (input, init) => {
     }
     const location = res.headers.get("location");
     if (res.status >= 300 && res.status < 400 && location) {
+      // Release the redirect's connection now instead of when it's garbage-collected.
+      await res.body?.cancel().catch(() => undefined);
       current = new URL(location, current).href;
       continue;
     }

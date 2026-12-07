@@ -90,6 +90,22 @@ function revenueStep(d: Detected, siteKey: string): string {
 `;
 }
 
+/** Bump with every GOTMAR.md template change that existing repos should pick up. */
+const TEMPLATE_VERSION = 2;
+
+/** Replace the domain placeholder once gotmar.config.json knows the site's address. */
+function withDomain(md: string, siteUrl: string | undefined): string {
+  let origin: string;
+  try {
+    const u = new URL(siteUrl ?? "");
+    if (u.protocol !== "https:" && u.protocol !== "http:") return md;
+    origin = u.origin;
+  } catch {
+    return md;
+  }
+  return md.replaceAll("https://YOUR-PRODUCTION-DOMAIN", origin);
+}
+
 function fill(template: string, values: Record<string, string>): string {
   return template.replace(/\{\{([A-Z_]+)\}\}/g, (_, key: string) => values[key] ?? `{{${key}}}`);
 }
@@ -182,6 +198,9 @@ export async function init(flags: Record<string, string | boolean>): Promise<voi
   else if (reg.status === 409) accountLine = c.yellow(`not added: ${reg.message}`);
   else accountLine = c.yellow(`not registered yet (${reg.message}). Run init again later: visits are only counted for registered sites.`);
   console.log(`  Account:    ${accountLine}`);
+  console.log(
+    `  Site URL:   ${config.siteUrl ? config.siteUrl : c.yellow("not set yet (GOTMAR.md step 3 adds it; or run init again with --site https://your-domain.com)")}`,
+  );
 
   // GOTMAR.md: the agent instructions.
   const templatePath = new URL("../templates/GOTMAR.md", import.meta.url);
@@ -212,9 +231,20 @@ export async function init(flags: Record<string, string | boolean>): Promise<voi
         "**Note:** this project does not look like Next.js. The code samples are for the Next.js App Router; apply the same outcomes with this framework's equivalents (static sitemap.xml/robots.txt/llms.txt files, server-rendered or prerendered public pages, per-page meta tags). Server-side tracking needs middleware/edge functions; if there are none, skip step 2 and tell the owner.\n\nWork through **Setup** in order.",
       );
     }
-    writeFileSync(gotmarMd, body);
+    writeFileSync(gotmarMd, withDomain(body, config.siteUrl));
   }
-  console.log(`  GOTMAR.md:  ${wroteMd ? c.green("written") : c.dim("kept existing (use --force to regenerate)")}`);
+  let mdNote = "";
+  if (!wroteMd) {
+    // Keep the agent's ticks, but swap in the domain once it's known.
+    const current = readFileSync(gotmarMd, "utf8");
+    const patched = withDomain(current, config.siteUrl);
+    if (patched !== current) {
+      writeFileSync(gotmarMd, patched);
+      mdNote = ` (filled in ${config.siteUrl})`;
+    }
+    if (!current.includes(`gotmar-template ${TEMPLATE_VERSION}`)) mdNote += c.yellow(" (from an older Gotmar: run init --force for the new steps; it resets the ticks)");
+  }
+  console.log(`  GOTMAR.md:  ${wroteMd ? c.green("written") : c.dim("kept existing (use --force to regenerate)") + mdNote}`);
 
   // Point every agent at GOTMAR.md.
   const pointer = `\n${MARKER}\n## Go-to-market (Gotmar)\n\nFollow GOTMAR.md for SEO, AI-search, analytics and blog setup, and apply its "Ongoing rules" to every change.\n`;

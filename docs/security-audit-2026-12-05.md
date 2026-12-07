@@ -15,7 +15,7 @@ probes against production, and an end-to-end run with the published npm packages
 | L1 | Low (accepted) | Unsubscribe links never expire | Standard for one-click unsubscribe |
 | L2 | Low (accepted) | The dashboard key travels in the URL | Mitigated |
 | L3 | Low | `/api/health` names missing settings | Open, optional |
-| L4 | Low | `apps/web/GOTMAR.md` still shows the old `gotmar-rho.vercel.app` endpoint | Open: regenerate |
+| L4 | Low | `apps/web/GOTMAR.md` still shows the old `gotmar-rho.vercel.app` endpoint | Fixed: regenerated, no old endpoint left |
 
 ## Fixed
 
@@ -149,7 +149,7 @@ Hard caps keep the single-document stores bounded:
 
 1. Publish CLI 0.1.2 so `gotmar init` sends `siteUrl` from `gotmar.config.json`. Until then, owners
    set the address in Settings, or it fills in from their first audit.
-2. Regenerate `apps/web/GOTMAR.md` (L4).
+2. ~~Regenerate `apps/web/GOTMAR.md` (L4).~~ Done.
 3. Optional: reduce `/api/health` to `{ ok }` for the public and keep the details behind `CRON_SECRET` (L3).
 4. Later: a nonce-based script policy, once Clerk's needs are mapped.
 

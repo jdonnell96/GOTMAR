@@ -101,7 +101,12 @@ export function ci(flags: Record<string, string | boolean>): void {
   const dir = process.cwd();
   const config = loadConfig(dir);
   const prod = (typeof flags.site === "string" && flags.site) || config?.siteUrl || "https://YOUR-PRODUCTION-DOMAIN";
-  const template = readFileSync(new URL("../templates/gotmar-check.yml", import.meta.url), "utf8").replaceAll("{{PRODUCTION_URL}}", prod);
+  const key = config?.indexNowKey;
+  let template = readFileSync(new URL("../templates/gotmar-check.yml", import.meta.url), "utf8").replaceAll("{{PRODUCTION_URL}}", prod);
+  // The production IndexNow job needs this repo's key (from gotmar init); without one, leave it out.
+  template = key
+    ? template.replaceAll("{{INDEXNOW_KEY}}", key).replace(/^# (>>>|<<<) indexnow\n/gm, "")
+    : template.replace(/^# >>> indexnow\n[\s\S]*?^# <<< indexnow\n/m, "");
   const out = join(dir, ".github", "workflows", "gotmar-check.yml");
   if (existsSync(out) && flags.force !== true) {
     console.log(c.dim(`${out} already exists (use --force to overwrite).`));
@@ -111,7 +116,12 @@ export function ci(flags: Record<string, string | boolean>): void {
   writeFileSync(out, template);
   console.log(`${c.green("✔")} Wrote .github/workflows/gotmar-check.yml`);
   console.log(`  Every successful Vercel preview deployment is audited (up to 20 pages) and compared with ${prod}.`);
-  console.log(`  The check fails only on ${c.bold("new")} critical issues, e.g. a page set to noindex or a broken sitemap page.\n`);
+  console.log(`  The check fails only on ${c.bold("new")} critical issues, e.g. a page set to noindex or a broken sitemap page.`);
+  console.log(
+    key
+      ? `  After each production deployment it sends your sitemap's pages to IndexNow (Bing and others).\n`
+      : c.dim(`  Run \`npx gotmar init\` first and re-run with --force to also send pages to IndexNow after each production deploy.\n`),
+  );
   console.log(c.bold("Human step (once):"));
   console.log("  Vercel previews are password-protected by default. In Vercel → Project → Settings → Deployment Protection,");
   console.log("  create a 'Protection Bypass for Automation' secret, then add it to GitHub → Settings → Secrets → Actions");
@@ -137,7 +147,8 @@ async function sitemapUrls(site: string): Promise<string[]> {
     const res = await fetch(sitemapUrl, { signal: AbortSignal.timeout(10000) }).catch(() => null);
     if (!res?.ok) return;
     const xml = await res.text();
-    const locs = [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => m[1]);
+    // XML escapes & as &amp; inside <loc>: submit the real URL.
+    const locs = [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => m[1].replace(/&amp;/g, "&"));
     if (/<sitemapindex[\s>]/i.test(xml) && depth < 1) {
       for (const child of locs.slice(0, 20)) await visit(child, depth + 1);
     } else {

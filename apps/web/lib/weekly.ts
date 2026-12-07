@@ -7,8 +7,9 @@
  * - The Monday note: emailed on Mondays to every owner who has one coming. A site whose Monday
  *   send failed catches up on the next daily run.
  */
-import { runAudit } from "@gotmar/audit";
+import { runAudit, type AuditReport } from "@gotmar/audit";
 import { renderNoteEmail, sendEmail, type SendResult } from "./email";
+import { autoSetup } from "./auto-setup";
 import { guardedFetch } from "./guard";
 import { buildMondayNote } from "./note";
 import { computeStats } from "./stats";
@@ -41,6 +42,27 @@ export function noteDue(site: Site, now: number): boolean {
   return Number.isFinite(last) && now - last >= 8 * DAY;
 }
 
+/**
+ * The address the weekly audit checks: the owner's saved site address (Settings, gotmar init), else
+ * the one they last audited. The saved address comes first so a changed domain is followed.
+ */
+export function weeklyAuditUrl(site: Pick<Site, "siteUrl" | "lastAudit">): string | null {
+  return siteAddress(site);
+}
+
+/**
+ * What the Monday note compares the latest audit with: the last weekly audit of the same address, or
+ * (sites from before weekly baselines existed) the previous audit.
+ */
+export function weekBaseline(site: Pick<Site, "lastAudit" | "prevAudit" | "weeklyIssues">): Pick<AuditReport, "issues"> | undefined {
+  const latest = site.lastAudit;
+  if (!latest) return undefined;
+  const w = site.weeklyIssues;
+  if (w && w.finalUrl === latest.finalUrl && w.at !== latest.fetchedAt) return { issues: w.issues };
+  if (w) return undefined;
+  return site.prevAudit;
+}
+
 export function isDue(site: Site, now: number): boolean {
   return auditDue(site, now) || noteDue(site, now);
 }
@@ -67,9 +89,15 @@ export async function runWeekly(origin: string, opts: { now?: number; deadline?:
     if (!doAudit && !doNote) continue;
     try {
       const stats = computeStats(await readHits(site.siteKey, now - 28 * DAY), now);
-      const url = site.lastAudit?.finalUrl ?? siteAddress(site);
+      const url = weeklyAuditUrl(site);
       if (doAudit) audits++;
-      if (doAudit && url) {
+      // Live (visits arrived) but the owner hasn't opened the dashboard since: the first check and the
+      // Bing submission happen here, so they still run by themselves within a day.
+      const firstRun = !site.lastAudit && !site.autoSetupAt && stats.views28 > 0;
+      if (doAudit && url && firstRun) {
+        await autoSetup(site.siteKey, url);
+        result.audited++;
+      } else if (doAudit && url) {
         try {
           await saveLastAudit(site.siteKey, await runAudit(url, { fetch: guardedFetch, maxPages: 25 }));
           result.audited++;
@@ -81,7 +109,7 @@ export async function runWeekly(origin: string, opts: { now?: number; deadline?:
       let sent: SendResult | "skipped" = "skipped";
       // Only email owners who added the site to an account, haven't opted out, and have something to read.
       if (doNote && fresh.ownerEmail && !fresh.emailOff && (stats.views28 > 0 || fresh.lastAudit)) {
-        const note = buildMondayNote(fresh.name, stats, fresh.lastAudit, fresh.prevAudit);
+        const note = buildMondayNote(fresh.name, stats, fresh.lastAudit, weekBaseline(fresh));
         const msg = renderNoteEmail({
           siteName: fresh.name,
           note,
@@ -91,8 +119,13 @@ export async function runWeekly(origin: string, opts: { now?: number; deadline?:
         sent = await sendEmail(fresh.ownerEmail, msg);
       }
       count(sent);
+      const weekly = fresh.lastAudit;
       await updateSite(site.siteKey, (s) => {
         if (doAudit) s.lastWeeklyAt = new Date(now).toISOString();
+        // This week's issues become what next week's note compares with.
+        if (doAudit && weekly?.facts && s.lastAudit?.fetchedAt === weekly.fetchedAt) {
+          s.weeklyIssues = { at: weekly.fetchedAt, finalUrl: weekly.finalUrl, issues: weekly.issues };
+        }
         if (sent === "sent" || sent === "outbox") s.lastNoteSentAt = new Date(now).toISOString();
       });
       result.processed++;

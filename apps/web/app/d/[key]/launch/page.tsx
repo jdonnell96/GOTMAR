@@ -42,7 +42,7 @@ export default async function Launch({ params }: { params: Promise<{ key: string
             </div>
             <ul className="listing-list">
               {items.map((l) => {
-                const visits = l.sourceNames ? viewsFromSource(hits, l.sourceNames) : 0;
+                const visits = l.sourceNames ? viewsFromSource(hits, l.sourceNames, { community: false }) : 0;
                 const isDone = done.has(l.id);
                 return (
                   <li key={l.id} className={isDone || visits ? "done" : undefined}>

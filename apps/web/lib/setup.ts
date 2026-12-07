@@ -75,7 +75,8 @@ export function computeSetup(site: Site, hits: StoredHit[], base: string, now = 
     if (h.ts < firstHit) firstHit = h.ts;
     if ((h.kind === "bot" && h.bot.name === "Googlebot") || sourceIs(h, ["Google"])) lastGoogle = Math.max(lastGoogle, h.ts);
     if ((h.kind === "bot" && h.bot.name === "Bingbot") || sourceIs(h, ["Bing", "DuckDuckGo"])) lastBing = Math.max(lastBing, h.ts);
-    if (sourceIs(h, launchNames)) lastLaunch = Math.max(lastLaunch, h.ts);
+    // Reply links from the Community page (utm_medium=community) aren't a launch.
+    if (sourceIs(h, launchNames) && !(h.kind === "view" && h.utm?.medium?.toLowerCase() === "community")) lastLaunch = Math.max(lastLaunch, h.ts);
   }
   const savedFirst = site.firstHitAt ? Date.parse(site.firstHitAt) : NaN;
   const firstHitAt = Number.isFinite(savedFirst) ? savedFirst : Number.isFinite(firstHit) ? firstHit : undefined;

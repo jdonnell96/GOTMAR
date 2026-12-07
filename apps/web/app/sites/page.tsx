@@ -6,7 +6,7 @@ import { CopyButton } from "@/components/copy-button";
 import { StatusChips } from "@/components/status-strip";
 import { authMode, currentViewer, signInPath } from "@/lib/auth";
 import { CLAIM_COOKIE, CLAIM_FINISH_PATH, readClaim } from "@/lib/claim";
-import { computeMilestones } from "@/lib/status";
+import { computeMilestones, milestoneOptions } from "@/lib/status";
 import { computeStats } from "@/lib/stats";
 import { listSitesByOwner, readHits, siteAddress } from "@/lib/store";
 
@@ -25,7 +25,7 @@ export default async function SitesPage({ searchParams }: { searchParams: Promis
     sites.map(async (site) => {
       const hits = await readHits(site.siteKey, since);
       const stats = computeStats(hits);
-      return { site, views7: stats.views7, siteUrl: siteAddress(site), milestones: computeMilestones(hits, site.lastAudit, `/d/${site.siteKey}`) };
+      return { site, views7: stats.views7, siteUrl: siteAddress(site), milestones: computeMilestones(hits, site.lastAudit, milestoneOptions(site, `/d/${site.siteKey}`)) };
     }),
   );
 

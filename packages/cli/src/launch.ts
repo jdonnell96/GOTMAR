@@ -35,7 +35,7 @@ export function launch(flags: Record<string, string | boolean>): void {
 for AI products or dev tools if they don't apply, and delete them. Then show this file to the owner.
 
 **For the owner:** post to a few channels a day rather than all at once, reply to every comment, and use the
-tracked link for each channel so the Gotmar dashboard shows which launch brought visitors and sign-ups.
+tracked link for each channel so the Gotmar dashboard shows which launch brought visitors (sign-ups are counted in total, not per channel).
 Listings on directories also give you your first backlinks.
 
 ## Before you launch
@@ -62,7 +62,7 @@ and social posts use the plain URL: their referrer is enough, and tracking param
 ${copySections.join("\n")}
 ## After launch
 
-- [ ] Day 3: check the Gotmar dashboard: which channel sent visitors, and did any sign up?
+- [ ] Day 3: check the Gotmar dashboard: which channel sent visitors (Launch page), and did sign-ups rise (Overview)?
 - [ ] Day 7: post a follow-up with what you learned (numbers you actually have, what you changed).
 - [ ] Add the directories that listed you to a \`/press\` or footer "As seen on" section only if they really did.
 `;

@@ -5,6 +5,7 @@ import { buildMondayNote } from "@/lib/note";
 import { computeStats } from "@/lib/stats";
 import { siteForKey } from "@/lib/access";
 import { readHits } from "@/lib/store";
+import { weekBaseline } from "@/lib/weekly";
 
 export const metadata: Metadata = { title: "Monday note", robots: { index: false, follow: false }, referrer: "no-referrer" };
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ export default async function NotePage({ params }: { params: Promise<{ key: stri
   if (!access) notFound();
   const { site } = access;
   const stats = computeStats(await readHits(site.siteKey, Date.now() - 28 * 24 * 60 * 60 * 1000));
-  const note = buildMondayNote(site.name, stats, site.lastAudit, site.prevAudit);
+  const note = buildMondayNote(site.name, stats, site.lastAudit, weekBaseline(site));
 
   return (
     <main>

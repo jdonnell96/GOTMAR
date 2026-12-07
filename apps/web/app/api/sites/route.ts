@@ -28,9 +28,8 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: "This site belongs to a different Gotmar account." }, { status: 409 });
   }
   markKnown(siteKey);
-  // The profile from gotmar.config.json fills in blanks only: edits made on the dashboard win.
+  // gotmar.config.json's profile and siteUrl update what init set before; edits made in Settings win.
   if (body?.profile) await mergeProfile(siteKey, cleanProfile(body.profile));
-  // Same for the site address: gotmar.config.json's siteUrl fills it in only if none is set.
-  if (body?.siteUrl) await setSiteUrl(siteKey, body.siteUrl, true);
+  if (body?.siteUrl) await setSiteUrl(siteKey, body.siteUrl, "init");
   return Response.json({ ok: true, status: result, account: user?.email ?? null }, { status: result === "created" ? 201 : 200 });
 }

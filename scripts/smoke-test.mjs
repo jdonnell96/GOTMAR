@@ -246,6 +246,23 @@ try {
     assert.match(md, /checkout\.session\.completed/);
     assert.match(md, /gotmarEvent\("purchase"/);
     assert.doesNotMatch(md, /\{\{[A-Z_]+\}\}/, "unfilled template token in GOTMAR.md"); // JSX {{ }} is fine
+    assert.doesNotMatch(md, /YOUR-PRODUCTION-DOMAIN/, "the known domain is filled in");
+    assert.match(md, /new URL\("https:\/\/tidyinvoice\.example"\)/);
+  });
+
+  check("gotmar ci before init leaves out the IndexNow job (no key yet)", () => {
+    const yml = rf(join(repo, ".github/workflows/gotmar-check.yml"), "utf8");
+    assert.doesNotMatch(yml, /indexnow|INDEXNOW_KEY|>>>/);
+  });
+  const ciAgain = await cli(["ci", "--force"], repo);
+  check("gotmar ci after init sends pages to IndexNow on each production deploy", () => {
+    assert.equal(ciAgain.status ?? 0, 0, ciAgain.stderr);
+    const yml = rf(join(repo, ".github/workflows/gotmar-check.yml"), "utf8");
+    const key = JSON.parse(rf(join(repo, "gotmar.config.json"), "utf8")).indexNowKey;
+    assert.match(yml, /startsWith\(github\.event\.deployment_status\.environment, 'Production'\)/);
+    assert.ok(yml.includes(`INDEXNOW_KEY: ${key}`));
+    assert.ok(yml.includes("PRODUCTION_URL: https://tidyinvoice.example"), "domain from gotmar.config.json");
+    assert.doesNotMatch(yml, /\{\{[A-Z_]+\}\}|>>>|<<</);
   });
 } finally {
   prodServer.close();
@@ -500,31 +517,30 @@ if (process.argv.includes("--live")) {
     assert.match(claimAgain.headers.get("location") ?? "", /claim=owned-by-other/);
   });
 
-  // Product profile: gotmar.config.json -> init -> dashboard. A second init only fills blanks.
+  // Product profile: gotmar.config.json -> init -> dashboard. A second init updates what init set.
   const cfgPath = pjoin(appDir, "gotmar.config.json");
   const withProfile = (profile) => writeFileSync(cfgPath, JSON.stringify({ ...JSON.parse(rf(cfgPath, "utf8")), profile }, null, 2));
   withProfile({ category: "invoicing app", audience: "freelancers", keywords: ["late payments"], competitors: ["FreshBooks"] });
   const initProfile1 = await cli(["init", "--endpoint", WEB], appDir);
-  withProfile({ category: "spreadsheet", questions: ["How do I get paid on time?"], competitors: ["Wave"] });
+  withProfile({ category: "invoicing app", questions: ["How do I get paid on time?"], competitors: ["Wave"] });
   const initProfile2 = await cli(["init", "--endpoint", WEB], appDir);
   const ownedPage = (s) => get(`/d/${ownedKey}${s}`, owner).then(async (r) => ({ status: r.status, html: await r.text() }));
   const [settingsPage, communityPage, aiPage, contentPage, ownedLaunch] = await Promise.all(
     ["/settings", "/community", "/ai", "/content", "/launch"].map(ownedPage),
   );
-  check("init sends the product profile; later runs fill blanks only; the Grow pages use it", () => {
+  check("init sends the product profile; later runs update what init set; the Grow pages use it", () => {
     assert.equal(initProfile1.status, 0, initProfile1.stderr);
     assert.equal(initProfile2.status, 0, initProfile2.stderr);
-    assert.match(settingsPage.html, /value="invoicing app"/, "the first category stays");
-    assert.doesNotMatch(settingsPage.html, /value="spreadsheet"/);
+    assert.match(settingsPage.html, /value="invoicing app"/);
     assert.match(settingsPage.html, /How do I get paid on time\?/, "an empty field is filled by the second run");
-    assert.match(communityPage.html, /reddit\.com\/search\/\?q=late%20payments/);
-    assert.match(communityPage.html, /FreshBooks alternative/);
+    assert.match(communityPage.html, /reddit\.com\/search\/\?q=late%20payments/, "fields the second run didn't send are kept");
+    assert.match(communityPage.html, /Wave alternative/);
     assert.match(aiPage.html, /What&#x27;s the best invoicing app for freelancers\?|What's the best invoicing app for freelancers\?/);
     assert.match(aiPage.html, /chatgpt\.com\/\?q=/);
-    assert.match(contentPage.html, /\/compare\/freshbooks/);
+    assert.match(contentPage.html, /\/compare\/wave/);
     assert.match(contentPage.html, /\/for\/freelancers/);
-    assert.match(ownedLaunch.html, /alternatives to FreshBooks/);
-    assert.doesNotMatch(ownedLaunch.html, /alternatives to Wave/, "competitors were already set, so the second run kept them");
+    assert.match(ownedLaunch.html, /alternatives to Wave/, "init set the competitors, so the second run updates them");
+    assert.doesNotMatch(ownedLaunch.html, /alternatives to FreshBooks/);
   });
 
   const logoutOut = await cli(["logout", "--endpoint", WEB], appDir);
