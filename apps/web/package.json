@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@clerk/nextjs": "^7.11.0",
-    "@gotmar/audit": "^0.1.1",
+    "@gotmar/audit": "^0.1.2",
     "@gotmar/next": "^0.1.0",
     "next": "^16.5.0",
     "postgres": "^3.4.10",
